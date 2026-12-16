@@ -62,7 +62,12 @@ thoroughly:
 | `c3-signals` | one: `C3.json` (master SIGNALS plus partnership announcements found this run) |
 | `c4-programme-owners` | `C4-a.json`: Built environment & construction · `C4-b.json`: Awards, plus Energy, industrial & manufacturing · `C4-c.json`: Ports, airports & logistics |
 | `c5-global-search` | `C5-a.json`: English queries (accelerators, problem-based, awards, LinkedIn & form hosts) · `C5-b.json`: local-language queries (JA, AR, KO, MS/ID, ZH) |
-| `c6-calendar` | `C6-a.json`: master CALENDAR items of category `programme` plus Wishlist · `C6-b.json`: reference-profile programmes (Step 2) plus calendar items of category `event` |
+| `c6-calendar` | `C6-a.json`: master CALENDAR items of category `programme` · `C6-b.json`: every reference-profile programme (Step 2) · `C6-c.json`: master CALENDAR items of category `event` (startup zones, pitch competitions and awards only, D12) |
+
+If a project agent type is not available (agents register when a session starts, so an agent
+added during a session is missing until the next one), launch `general-purpose` with:
+"You are acting as the project subagent defined in `.claude/agents/<name>.md`. Read it first and
+follow it exactly, including its tool restrictions." Add the same inputs.
 
 Each scout writes `$RUN/channels/<file>` following `knowledge-base/candidate-contract.md` and
 returns a short summary. When all have returned, check that every expected file exists and parses.

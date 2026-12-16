@@ -27,7 +27,9 @@ and `knowledge-base/tools-and-cloud.md`.
    candidate. If it opens within 60 days, add it to `opening_soon` with its basis. If it opens later
    or the date is unknown, report it as a Tier 3 NOT-OPEN candidate with `expected_opening`.
 3. Event-type calendar items (category `event`) count only when they host an application-based
-   opportunity (D12).
+   opportunity (D12). For those, check quickly for a startup zone, pitch competition, award or
+   innovation challenge. Record a plain expo or conference in coverage (`checked`, 0 items) and do
+   not list it as a candidate.
 
 ## Rules
 - **Maximum recall within your slice.** Work through every listed source, owner or query. Do not
