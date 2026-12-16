@@ -5,7 +5,11 @@ import datetime as dt
 from html import escape
 
 from .common import TRACKER_HEADERS
-from .model import days_left, rank_key, tracker_row
+from .model import clean_caveats, days_left, rank_key, tracker_row
+
+# The email stays well under Gmail's ~102 KB clipping limit: long lists are capped here and given in
+# full in the Records workbook (tabs Rejections, Upcoming, Learning and Coverage).
+CAP = {"tier3": 25, "upcoming": 25, "signals": 15, "portals": 15, "gaps": 6, "limitations": 12}
 
 LINK_TOKEN = "{{TRACKER_LINK}}"
 RECORDS_TOKEN = "{{RECORDS_LINK}}"
@@ -60,6 +64,10 @@ def _tsv(rows):
     return "\n".join("\t".join(clean(v) for v in r) for r in [TRACKER_HEADERS, *rows])
 
 
+def _more(total: int, shown: int, tab: str) -> str:
+    return f"… and {total - shown} more in the Records workbook, tab {tab}." if total > shown else ""
+
+
 def render(merged: dict, state: dict, digest_keys: list[str], carried_keys: list[str], preview: bool):
     """Return (subject, text, html). Links are placeholders until the Drive upload is done."""
     run, record, classified = merged["run"], merged["record"], merged["classified"]
@@ -69,22 +77,36 @@ def render(merged: dict, state: dict, digest_keys: list[str], carried_keys: list
     urgent = [e for e in entries if (d := days_left(e, run_day)) is not None and 0 <= d < 14]
     updated = [state["entries"][k] for k in record["updated_keys"]]
     caveats = [e for e in entries if e["tier"] == 2 and e.get("caveats")]
-    tier3 = sorted((c for c in classified if c["tier"] == 3 and c["reason_code"] != "DUPLICATE"),
-                   key=lambda c: (c["reason_code"], c["name"].casefold()))
+    tier3_all = [c for c in classified if c["tier"] == 3 and c["reason_code"] != "DUPLICATE"]
+    t3_codes: dict[str, int] = {}
+    for c in tier3_all:
+        t3_codes[c["reason_code"]] = t3_codes.get(c["reason_code"], 0) + 1
+    # Near misses first: held back only by verification, then by score.
+    tier3 = sorted((c for c in tier3_all if c["kind"] != "news"),
+                   key=lambda c: (c["reason_code"] != "UNVERIFIED", -c["score"], c["name"].casefold()))
+    tier3 = tier3[:CAP["tier3"]]
+    t3_summary = ", ".join(f"{k} {v}" for k, v in sorted(t3_codes.items(), key=lambda kv: -kv[1]))
     upcoming = sorted(state["upcoming"].values(), key=lambda u: u["expected_opening"])
-    upcoming = [u for u in upcoming if u["last_seen"] == run["run_id"]]
+    upcoming_all = [u for u in upcoming if u["last_seen"] == run["run_id"]]
+    upcoming = upcoming_all[:CAP["upcoming"]]
+    signals, portals = run["signals"][:CAP["signals"]], run["portals"][:CAP["portals"]]
+    limitations = list(dict.fromkeys(run["limitations"]))
     cov = run["coverage"]
     gaps = [r for r in cov if r["status"] != "checked"]
-    partial = bool(gaps) or bool(run["limitations"]) or not run["master"]["available"]
+    partial = bool(gaps) or bool(limitations) or not run["master"]["available"]
     subj = subject(run["run_id"], entries, preview)
 
     per_channel = []
     for ch in sorted({r["channel"] for r in cov}):
         rows = [r for r in cov if r["channel"] == ch]
         stat = {s: sum(1 for r in rows if r["status"] == s) for s in ("checked", "partial", "inaccessible", "not-worked")}
+        missed = [r["source"] for r in rows if r["status"] in ("inaccessible", "not-worked")]
         per_channel.append(f"<b>{ch}</b>: {len(rows)} sources/queries — {stat['checked']} checked, "
                            f"{stat['partial']} partial, {stat['inaccessible']} inaccessible, "
-                           f"{stat['not-worked']} not worked; {sum(r['items'] for r in rows)} items found")
+                           f"{stat['not-worked']} not worked; {sum(r['items'] for r in rows)} items found"
+                           + (f". Not read: {escape('; '.join(missed[:CAP['gaps']]))}"
+                              + (f" (+{len(missed) - CAP['gaps']} more)" if len(missed) > CAP["gaps"] else "")
+                              if missed else ""))
 
     h = [f'<div style="{CSS["body"]}">',
          f'<div style="{CSS["band"]}"><p style="{CSS["h1"]}">viAct Program Scout — {run_day:%A, %d %B %Y}</p>'
@@ -112,34 +134,39 @@ def render(merged: dict, state: dict, digest_keys: list[str], carried_keys: list
     h.append(f'<h2 style="{CSS["h2"]}">Deadline updates for opportunities already in the tracker</h2>')
     h.append(_ul([f"{escape(e['name'])} — now {escape(e['deadline'])} ({_a(e['url'], 'link')})" for e in updated]))
     h.append(f'<h2 style="{CSS["h2"]}">⚠ Verification caveats (Tier 2 — confirm on site)</h2>')
-    h.append(_ul([f"<b>{escape(e['name'])}</b>: {escape(e['caveats'])}" for e in caveats]))
+    h.append(_ul([f"<b>{escape(e['name'])}</b>: {escape(clean_caveats(e['caveats']))}" for e in caveats]))
     h.append(f'<h2 style="{CSS["h2"]}">🗓 Opening soon / upcoming programmes</h2>')
     h.append(_ul([f"<b>{escape(u['name'])}</b> ({escape(u['owner'])}) — expected {escape(u['expected_opening'])}"
                   f" · {escape(u['basis'])}" + (f" · {_a(u['url'], 'link')}" if u['url'] else "") for u in upcoming]))
-    h.append(f'<h2 style="{CSS["h2"]}">Tier 3 — filtered out ({len(tier3)})</h2>')
+    if len(upcoming_all) > len(upcoming):
+        h.append(f"<p><i>{_more(len(upcoming_all), len(upcoming), 'Upcoming')}</i></p>")
+    h.append(f'<h2 style="{CSS["h2"]}">Tier 3 — filtered out ({len(tier3_all)})</h2>')
+    h.append(f"<p>By reason: {escape(t3_summary) or 'none'}. Closest misses first:</p>")
     h.append(_ul([f"{escape(c['name'])} — <b>{escape(c['reason_code'])}</b>: "
                   f"{escape(c.get('reason') or c.get('caveats') or '')}"
                   + (f" (expected opening {escape(c['expected_opening'])})" if c.get("expected_opening") else "")
                   for c in tier3]))
+    if _more(len(tier3_all), len(tier3), "Rejections"):
+        h.append(f"<p><i>{_more(len(tier3_all), len(tier3), 'Rejections')}</i></p>")
     if record["counts"]["already_tracked"]:
         h.append(f"<p>{record['counts']['already_tracked']} candidate(s) were already in the tracker and were "
                  f"not repeated.</p>")
     h.append(f'<h2 style="{CSS["h2"]}">New signals (companies to watch)</h2>')
     h.append(_ul([f"<b>{escape(s['company'])}</b>: {escape(s['signal'])}" + (f" · {_a(s['url'], 'source')}" if s['url'] else "")
-                  for s in run["signals"]]))
+                  for s in signals]))
     h.append(f'<h2 style="{CSS["h2"]}">Always-open portals</h2>')
-    h.append(_ul([f"{_a(p['url'], p['name'])} — {escape(p['note'])}" for p in run["portals"]]))
+    h.append(_ul([f"{_a(p['url'], p['name'])} — {escape(p['note'])}" for p in portals]))
     h.append(f'<h2 style="{CSS["h2"]}">Suggested programme owners (for approval into C4)</h2>')
     h.append(_ul([f"<b>{escape(o['owner'])}</b> — {escape(o['programme'])}: {escape(o['why'])}"
                   + (f" · {_a(o['url'], 'link')}" if o['url'] else "") for o in run["suggested_owners"]]))
     h.append(f'<h2 style="{CSS["h2"]}">Research coverage</h2>')
     h.append(_ul(per_channel))
     if gaps:
-        h.append("<p><b>Sources not fully read:</b></p>")
-        h.append(_ul([f"{escape(r['channel'])} · {escape(r['source'])} — {escape(r['status'])}: {escape(r['note'])}"
-                      for r in gaps]))
-    if run["limitations"]:
-        h.append("<p><b>Limitations:</b></p>" + _ul([escape(x) for x in run["limitations"]]))
+        h.append(f"<p><i>Every source with its status and note is in the Records workbook, tab Coverage.</i></p>")
+    if limitations:
+        h.append("<p><b>Limitations:</b></p>" + _ul([escape(x) for x in limitations[:CAP["limitations"]]]))
+        if len(limitations) > CAP["limitations"]:
+            h.append(f"<p><i>{_more(len(limitations), CAP['limitations'], 'Coverage')}</i></p>")
     h.append('<p style="color:#666;font-size:12px;margin-top:28px">Generated by the viAct Opportunity '
              'Intelligence Agent. Nothing was applied for, registered or submitted. Verify every deadline on the '
              'official page before acting. · <i>viAct to save lives</i></p></div>')
@@ -153,18 +180,20 @@ def render(merged: dict, state: dict, digest_keys: list[str], carried_keys: list
         t.append("None.")
     t += ["", "NEW OPPORTUNITIES (tab-separated, paste-ready)", _tsv(new_rows), "",
           "DEADLINE UPDATES"] + ([f"- {e['name']} — {e['deadline']}" for e in updated] or ["None."])
-    t += ["", "VERIFICATION CAVEATS"] + ([f"- {e['name']}: {e['caveats']}" for e in caveats] or ["None."])
+    t += ["", "VERIFICATION CAVEATS"] + ([f"- {e['name']}: {clean_caveats(e['caveats'])}" for e in caveats] or ["None."])
     t += ["", "OPENING SOON / UPCOMING"] + ([f"- {u['name']} ({u['owner']}) — {u['expected_opening']} — {u['basis']}"
                                             for u in upcoming] or ["None."])
-    t += ["", f"TIER 3 — FILTERED OUT ({len(tier3)})"] + [f"- {c['name']} — {c['reason_code']}: "
-                                                          f"{c.get('reason') or c.get('caveats') or ''}" for c in tier3]
-    t += ["", "NEW SIGNALS"] + ([f"- {s['company']}: {s['signal']} {s['url']}" for s in run["signals"]] or ["None."])
-    t += ["", "ALWAYS-OPEN PORTALS"] + ([f"- {p['name']}: {p['url']} — {p['note']}" for p in run["portals"]] or ["None."])
+    t += [x for x in [_more(len(upcoming_all), len(upcoming), "Upcoming")] if x]
+    t += ["", f"TIER 3 — FILTERED OUT ({len(tier3_all)}) — by reason: {t3_summary or 'none'}"]
+    t += [f"- {c['name']} — {c['reason_code']}: {c.get('reason') or c.get('caveats') or ''}" for c in tier3]
+    t += [x for x in [_more(len(tier3_all), len(tier3), "Rejections")] if x]
+    t += ["", "NEW SIGNALS"] + ([f"- {s['company']}: {s['signal']} {s['url']}" for s in signals] or ["None."])
+    t += ["", "ALWAYS-OPEN PORTALS"] + ([f"- {p['name']}: {p['url']} — {p['note']}" for p in portals] or ["None."])
     t += ["", "SUGGESTED PROGRAMME OWNERS"] + ([f"- {o['owner']} — {o['programme']}: {o['why']} {o['url']}"
                                                for o in run["suggested_owners"]] or ["None."])
     t += ["", "RESEARCH COVERAGE"] + [x.replace("<b>", "").replace("</b>", "") for x in per_channel]
-    t += [f"- {r['channel']} · {r['source']} — {r['status']}: {r['note']}" for r in gaps]
-    t += [f"- Limitation: {x}" for x in run["limitations"]]
+    t += [f"- Limitation: {x}" for x in limitations[:CAP["limitations"]]]
+    t += ["Full source-by-source coverage: Records workbook, tab Coverage."] if gaps else []
     t += ["", "Nothing was applied for, registered or submitted."]
     return subj, "\n".join(t), html
 

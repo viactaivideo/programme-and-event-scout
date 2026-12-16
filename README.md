@@ -78,7 +78,7 @@ marketing@viact.ai.
 | File | Content |
 |---|---|
 | `viAct_Opportunity_Tracker.xlsx` | Main worksheet with **exactly** four columns: Name · URL · Relevance to viAct · Deadline for submission. Tier 1 and Tier 2 only. Newly found items are appended each production run, and earlier rows are kept. Tier 2 relevance starts with "⚠ Confirm on site: …". |
-| `viAct_Opportunity_Scout_Records.xlsx` | **Scoring** (the 13 reference columns plus score components) · **Eligibility** (F1–F7) · **Rejections** (reason codes) · **Evidence** (source URL and finding) · **Upcoming** (expected openings) · **Learning** (reviewer rules, suggested owners, signals, repeatedly unreadable sources) · **Runs** (status and email ID) |
+| `viAct_Opportunity_Scout_Records.xlsx` | **Scoring** (the 13 reference columns plus score components) · **Eligibility** (F1–F7) · **Rejections** (reason codes) · **Evidence** (source URL and finding) · **Upcoming** (expected openings) · **Learning** (reviewer rules, suggested owners, signals, repeatedly unreadable sources) · **Runs** (status and email ID) · **Coverage** (every source and query of the latest run, with its status and note) |
 | `state/scout-state-<date>-<time>-<status>.json.gz` | The persistent history. A new version is written each run and old versions are never edited, so it is an append-only audit trail. |
 | `locks/` | Short-lived lock files that stop two production runs overlapping. |
 

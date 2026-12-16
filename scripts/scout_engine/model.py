@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 
 from jsonschema import Draft202012Validator
 
@@ -110,9 +111,14 @@ def display_name(c: dict) -> str:
     return ("NEW CYCLE — " if c.get("new_cycle_evidence", "").strip() else "") + c["name"]
 
 
+def clean_caveats(text: str) -> str:
+    """Caveats without a leading 'Confirm on site' that the agent may already have written."""
+    return re.sub(r"^[\s⚠\ufe0f]*confirm on site\s*[:.,;\-—–]*\s*", "", (text or "").strip(), flags=re.I).strip()
+
+
 def remark(c: dict) -> str:
     head = ("✅ Link verified — registration open." if c["tier"] == 1
-            else f"⚠ Confirm on site. {c['caveats'].strip()}".strip())
+            else f"⚠ Confirm on site. {clean_caveats(c['caveats'])}".strip())
     parts = [head, f"Organiser: {c['owner']}."]
     if c.get("business_impact"):
         parts.append(c["business_impact"].strip())
@@ -132,7 +138,7 @@ def tracker_row(c: dict) -> list[str]:
     """The four production columns: Name | URL | Relevance to viAct | Deadline for submission."""
     relevance = c["relevance"].strip()
     if c.get("tier") == 2 and c.get("caveats", "").strip():
-        relevance = f"⚠ Confirm on site: {c['caveats'].strip()} — {relevance}"
+        relevance = f"⚠ Confirm on site: {clean_caveats(c['caveats'])} — {relevance}"
     return [display_name(c), c["url"], relevance, c["deadline"]]
 
 

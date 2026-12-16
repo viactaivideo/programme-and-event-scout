@@ -78,11 +78,15 @@ Re-run any slice that failed, once. If it fails again, write its coverage rows y
 
 Launch `verification-agent` with the run directory and the context paths. It consolidates all
 channel candidates, re-checks the official pages, applies F1–F7 with the reviewer rules, sets the
-score components and writes `$RUN/verified.json` (`{"candidates": [...], "limitations": [...]}`). If
-there are more than about 60 distinct candidates, run several verifier instances on disjoint batches
-(`verified-1.json`, …) and merge them into `verified.json` before assembling.
+score components and writes `$RUN/verified.json` (`{"candidates": [...], "limitations": [...]}`).
+A normal run has several hundred raw candidates, so split them first and run one verifier per batch
+in parallel. Each verifier reads `$RUN/batches/batch-N.json` and writes `$RUN/verified-N.json`. Likely
+sightings of the same programme (same key, URL or name) land in the same batch.
 
 ```bash
+PY split-batches --run-dir $RUN            # -> $RUN/batches/batch-1.json … (about 75 rows each)
+# launch one verification-agent per batch, in parallel, each writing $RUN/verified-N.json
+PY merge-verified --run-dir $RUN           # -> $RUN/verified.json
 PY assemble --run-dir $RUN --run-id $RUN_ID --mode <research|production> --master-context $RUN/master-context.json
 PY validate $RUN/run.json
 ```

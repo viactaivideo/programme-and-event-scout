@@ -96,6 +96,12 @@ class Classification(unittest.TestCase):
         self.assertIn("🎯 Action: Apply before", r)
         self.assertEqual(len(model.reference_row(c, TODAY)), 13)
 
+    def test_caveat_prefix_not_doubled(self):
+        c = model.classify(cand(caveats="⚠ Confirm on site: (1) the fee", filters={**{f"F{i}": "pass" for i in range(1, 8)},
+                                                                                 "F4": "unknown"}))
+        row = model.tracker_row(c)
+        self.assertTrue(row[2].startswith("⚠ Confirm on site: (1) the fee — "))
+
 
 class Validation(unittest.TestCase):
     def test_valid(self):
@@ -148,6 +154,23 @@ class Dedup(unittest.TestCase):
         self.assertEqual(r["classified"][0]["channels"], ["C2", "C5"])
         self.assertEqual(len(r["classified"][0]["evidence"]), 2)
 
+    def test_shared_url_does_not_merge_different_programmes(self):
+        s = st.new_state()
+        sheet = f"https://docs.google.com/spreadsheets/d/{MASTER_ID}"
+        article = "https://news.example.org/two-calls"
+        r = st.merge_run(run(
+            cand(programme_key="a track", name="TEST A", url=article),
+            cand(programme_key="b track", name="TEST B", url=article),
+            cand(programme_key="c sheet", name="TEST C", owner="C Org", url=sheet),
+            cand(programme_key="d sheet", name="TEST D", owner="D Org", url=sheet)), s)
+        self.assertEqual(len(r["classified"]), 4)
+        self.assertEqual(len(s["entries"]), 4)
+        # Across runs, a different key with the same URL needs the same owner to match.
+        again = st.merge_run(run(cand(programme_key="renamed key", name="TEST A renamed", url=article)), s)
+        self.assertEqual(again["record"]["counts"]["already_tracked"], 1)
+        other = st.merge_run(run(cand(programme_key="x", name="TEST X", owner="Other Org", url=article)), s)
+        self.assertEqual(len(other["record"]["new_keys"]), 1)
+
     def test_tier3_recorded_not_tracked(self):
         s = st.new_state()
         closed = cand(filters={**cand()["filters"], "F1": "fail"}, reason="Closed", expected_opening="2027-03")
@@ -184,7 +207,7 @@ class Workbooks(unittest.TestCase):
         st.set_run_status(s, TODAY.isoformat(), "sent", digest_keys=[])
         wb = load_workbook(io.BytesIO(records_bytes(s)))
         self.assertEqual(wb.sheetnames, ["Scoring", "Eligibility", "Rejections", "Evidence", "Upcoming",
-                                         "Learning", "Runs"])
+                                         "Learning", "Runs", "Coverage"])
         self.assertEqual(wb["Scoring"].max_row, 3)
 
 
@@ -199,6 +222,23 @@ class Digest(unittest.TestCase):
         self.assertIn("ACT NOW", html)
         self.assertIn("\t".join(TRACKER_HEADERS), text)
         self.assertTrue(digest.subject(TODAY.isoformat(), [], True).startswith("[PREVIEW — NOT SENT]"))
+
+    def test_large_run_stays_under_gmail_clip_limit(self):
+        s = st.new_state()
+        big = run(*[cand(programme_key=f"k{i}", name=f"TEST closed {i}", owner=f"Org {i}",
+                         url=f"https://example.com/p{i}", filters={**{f"F{j}": "pass" for j in range(1, 8)},
+                                                                   "F1": "fail"},
+                         reason="Closed. " * 30, expected_opening="2027-06") for i in range(400)])
+        big["coverage"] += [dict(channel="C5", source=f"Query {i} " + "x" * 80, status="not-worked", items=0,
+                                 note="Search budget exhausted. " * 10) for i in range(600)]
+        big["limitations"] = [f"Limitation {i} " + "y" * 200 for i in range(60)]
+        m = st.merge_run(big, s)
+        _, text, html = digest.render(m, s, m["record"]["new_keys"], [], preview=True)
+        self.assertLess(len(html.encode()), 90_000)
+        self.assertLess(len(text.encode()), 90_000)
+        self.assertIn("tab Rejections", html)
+        wb = load_workbook(io.BytesIO(records_bytes(s)))
+        self.assertEqual(wb["Coverage"].max_row, 1 + 6 + 600 + 60)
 
 
 class Locks(unittest.TestCase):
@@ -260,6 +300,30 @@ class Master(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "m.xlsx"; self.synthetic(p, drop_tab="Wishlist")
             self.assertRaises(RuntimeError, master.extract, p, TODAY)
+
+
+class BatchCli(unittest.TestCase):
+    def test_split_and_merge(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            (d / "channels").mkdir()
+            a = [cand(programme_key=f"k{i}", name=f"TEST {i}", owner=f"Org {i}", url=f"https://example.com/{i}")
+                 for i in range(10)]
+            twin = cand(programme_key="k3 other", name="TEST 3", owner="Org 3", url="https://example.com/3")
+            (d / "channels" / "C2.json").write_text(json.dumps({"candidates": a}), encoding="utf-8")
+            (d / "channels" / "C5.json").write_text(json.dumps({"candidates": [twin]}), encoding="utf-8")
+            code, out, _ = quiet(scout.main, ["split-batches", "--run-dir", tmp, "--size", "4"])
+            self.assertEqual(code or 0, 0)
+            batches = [read_json(p)["candidates"] for p in sorted((d / "batches").glob("batch-*.json"))]
+            self.assertEqual(sum(map(len, batches)), 11)
+            self.assertTrue(any(sum(c["name"] == "TEST 3" for c in b) == 2 for b in batches), "twins stay together")
+            for k, b in enumerate(batches, 1):
+                (d / f"verified-{k}.json").write_text(json.dumps({"candidates": b, "limitations": ["L"]}), encoding="utf-8")
+            quiet(scout.main, ["merge-verified", "--run-dir", tmp])
+            merged = read_json(d / "verified.json")
+            self.assertEqual(len(merged["candidates"]), 11)
+            self.assertEqual(merged["limitations"], ["L"])
+            self.assertFalse(any("_source_file" in c for c in merged["candidates"]))
 
 
 class ProductionCli(unittest.TestCase):

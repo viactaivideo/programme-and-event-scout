@@ -7,6 +7,8 @@ these commands for every decision and every file it uploads. See .claude/skills/
 
 Commands
   master-extract XLSX --out FILE           read-only rules/calendar/signals from a master export
+  split-batches --run-dir D [--size 75]                          channels/*.json -> batches/batch-N.json
+  merge-verified --run-dir D                                      verified-*.json -> verified.json
   assemble --run-dir D --run-id R --mode M [--master-context F]   channels/*.json + verified.json -> run.json
   history-summary [--state F] --out FILE   what is already tracked (for scouts and the verifier)
   status --state F                         run statuses; runs needing Gmail reconciliation
@@ -27,6 +29,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import sys
 from html import escape
 from pathlib import Path
@@ -35,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from scout_engine import digest, locks, master, state as st  # noqa: E402
 from scout_engine.common import (CONFIG, RECORDS_TITLE, TRACKER_TITLE, XLSX_MIME, file_ref,  # noqa: E402
-                                 now_utc, read_json, today_ist, write_json)
+                                 now_utc, read_json, today_ist, url_norm, write_json)
 from scout_engine.model import RunInvalid, validate_run  # noqa: E402
 from scout_engine.workbook import records_bytes, tracker_bytes  # noqa: E402
 
@@ -86,6 +89,69 @@ def cmd_master_extract(a):
     print(json.dumps({"rules": len(ctx["rules"]), "rule_summary": ctx["rule_summary"],
                       "calendar": len(ctx["calendar"]), "signals": len(ctx["signals"]),
                       "source_sha256": ctx["source_sha256"], "out": a.out}, indent=2))
+
+
+def _cluster_key_name(name: str) -> str:
+    return re.sub(r"(20\d\d|[^a-z0-9])", "", name.casefold())[:40]
+
+
+def cmd_split_batches(a):
+    """Split channels/*.json candidates into verifier batches, keeping likely sightings of one programme together."""
+    d = Path(a.run_dir)
+    rows = []
+    for f in sorted((d / "channels").glob("*.json")):
+        for c in read_json(f).get("candidates", []):
+            rows.append(dict(c, _source_file=f.stem))
+    if not rows:
+        raise Refused(f"No candidates in {d / 'channels'}.")
+    parent = list(range(len(rows)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    seen: dict[str, int] = {}
+    for i, c in enumerate(rows):
+        try:
+            u = url_norm(c.get("url", ""))
+        except ValueError:
+            u = ""
+        for key in ("k:" + str(c.get("programme_key", "")).casefold(), "u:" + u, "n:" + _cluster_key_name(c.get("name", ""))):
+            if key in ("k:", "u:", "n:"):
+                continue
+            if key in seen:
+                parent[find(i)] = find(seen[key])
+            else:
+                seen[key] = i
+    groups: dict[int, list[int]] = {}
+    for i in range(len(rows)):
+        groups.setdefault(find(i), []).append(i)
+    n = max(1, -(-len(rows) // a.size))
+    batches: list[list[int]] = [[] for _ in range(n)]
+    for g in sorted(groups.values(), key=len, reverse=True):
+        min(batches, key=len).extend(g)
+    out = d / "batches"
+    out.mkdir(exist_ok=True)
+    for k, b in enumerate(batches, 1):
+        write_json(out / f"batch-{k}.json", {"candidates": [rows[i] for i in b]})
+    print(json.dumps({"rows": len(rows), "clusters": len(groups), "batches": [len(b) for b in batches],
+                      "dir": str(out)}, indent=2))
+
+
+def cmd_merge_verified(a):
+    """Merge verified-*.json batch files into verified.json (the engine de-duplicates sightings later)."""
+    d = Path(a.run_dir)
+    files = sorted(d.glob("verified-*.json"))
+    if not files:
+        raise Refused(f"No verified-*.json batch files in {d}.")
+    cands, lims = [], []
+    for f in files:
+        part = read_json(f)
+        cands += [{k: v for k, v in c.items() if not k.startswith("_")} for c in part["candidates"]]
+        lims += part.get("limitations", [])
+    write_json(d / "verified.json", {"candidates": cands, "limitations": list(dict.fromkeys(lims))})
+    print(f"Merged {len(files)} batch files: {len(cands)} candidates -> {d / 'verified.json'}")
 
 
 def cmd_assemble(a):
@@ -316,6 +382,9 @@ def main(argv=None):
     s = sub.add_parser("assemble"); s.add_argument("--run-dir", required=True); s.add_argument("--run-id", required=True)
     s.add_argument("--mode", choices=["research", "production"], required=True); s.add_argument("--master-context")
     s.set_defaults(fn=cmd_assemble)
+    s = sub.add_parser("split-batches"); s.add_argument("--run-dir", required=True)
+    s.add_argument("--size", type=int, default=75); s.set_defaults(fn=cmd_split_batches)
+    s = sub.add_parser("merge-verified"); s.add_argument("--run-dir", required=True); s.set_defaults(fn=cmd_merge_verified)
     s = sub.add_parser("history-summary"); s.add_argument("--state"); s.add_argument("--out", required=True)
     s.set_defaults(fn=cmd_history_summary)
     s = sub.add_parser("status"); s.add_argument("--state", required=True); s.set_defaults(fn=cmd_status)

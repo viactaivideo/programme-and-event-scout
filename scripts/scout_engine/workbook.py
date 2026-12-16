@@ -137,6 +137,14 @@ def records_bytes(state: dict) -> bytes:
             for r in sorted(state["runs"].values(), key=lambda r: r["run_id"], reverse=True)],
            [12, 11, 13, 11, 8, 8, 8, 14, 14, 14, 9, 12, 11, 30])
 
+    latest = state.get("coverage_latest") or {"run_id": "", "rows": [], "limitations": []}
+    ws = wb.create_sheet("Coverage")
+    _sheet(ws, ["Run", "Channel", "Source / query", "Status", "Items", "Note"],
+           [[latest["run_id"], r["channel"], r["source"], r["status"], r["items"], r["note"]]
+            for r in latest["rows"]]
+           + [[latest["run_id"], "—", "Limitation", "", "", x] for x in latest["limitations"]],
+           [12, 9, 50, 13, 7, 90])
+
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()

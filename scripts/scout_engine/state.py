@@ -52,11 +52,36 @@ def _safe_url(url: str) -> str | None:
         return None
 
 
-def same_programme(a: dict, b: dict) -> bool:
+GENERIC_URL_HOSTS = ("docs.google.com", "drive.google.com", "linkedin.com", "mail.google.com")
+
+
+def _identity_url(url: str, shared: frozenset = frozenset()) -> str | None:
+    """A URL that can identify a programme: not a shared, aggregator or document link."""
+    u = _safe_url(url)
+    if not u or u in shared:
+        return None
+    host = u.split("/")[2] if u.count("/") >= 2 else ""
+    if any(host == h or host.endswith("." + h) for h in GENERIC_URL_HOSTS):
+        return None
+    return u
+
+
+def shared_urls(candidates: list[dict]) -> frozenset:
+    """URLs that several different programmes in one run point at (a list page, an article, a sheet)."""
+    keys_by_url: dict[str, set] = {}
+    for c in candidates:
+        u = _safe_url(c["url"])
+        if u:
+            keys_by_url.setdefault(u, set()).add(norm(c["programme_key"]))
+    return frozenset(u for u, keys in keys_by_url.items() if len(keys) > 1)
+
+
+def same_programme(a: dict, b: dict, shared: frozenset = frozenset()) -> bool:
+    """Same programme: same key; or same identifying URL from the same owner; or same name and owner."""
     if norm(a["programme_key"]) == norm(b["programme_key"]):
         return True
-    ua, ub = _safe_url(a["url"]), _safe_url(b["url"])
-    if ua and ua == ub:
+    ua, ub = _identity_url(a["url"], shared), _identity_url(b["url"], shared)
+    if ua and ua == ub and norm(a["owner"]) == norm(b["owner"]):
         return True
     return norm(a["name"]) == norm(b["name"]) and norm(a["owner"]) == norm(b["owner"])
 
@@ -77,8 +102,9 @@ def _merge_sighting(kept: dict, other: dict) -> None:
 
 def _dedupe_within_run(candidates: list[dict]) -> list[dict]:
     kept: list[dict] = []
+    shared = shared_urls(candidates)
     for c in sorted(candidates, key=rank_key):
-        twin = next((k for k in kept if same_programme(k, c) and not is_new_cycle(k, c)
+        twin = next((k for k in kept if same_programme(k, c, shared) and not is_new_cycle(k, c)
                      and not is_new_cycle(c, k)), None)
         if twin:
             _merge_sighting(twin, c)
@@ -93,13 +119,14 @@ def merge_run(run: dict, state: dict) -> dict:
     run_id = run["run_id"]
     stamp = now_utc().isoformat()
     classified = _dedupe_within_run([classify(c) for c in run["candidates"]])
+    shared = shared_urls(run["candidates"])
     new_keys, updated_keys, tracked = [], [], []
 
     for c in classified:
         if c["tier"] == 3:
             continue
         match = next(((k, e) for k, e in state["entries"].items()
-                      if same_programme(e, c) and not is_new_cycle(e, c)), None)
+                      if same_programme(e, c, shared) and not is_new_cycle(e, c)), None)
         if match:
             key, entry = match
             changed = (c["deadline"] != entry["deadline"]
@@ -165,6 +192,9 @@ def merge_run(run: dict, state: dict) -> dict:
         "new_keys": new_keys, "updated_keys": updated_keys,
     }
     state["runs"][run_id] = record
+    # Full coverage detail of the latest run only (older runs keep their counts in `runs`).
+    state["coverage_latest"] = {"run_id": run_id, "rows": copy.deepcopy(run["coverage"]),
+                                "limitations": list(dict.fromkeys(run["limitations"]))}
     return {"record": record, "classified": classified, "run": run}
 
 
