@@ -1,0 +1,483 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "viAct Opportunity Scout run (v2)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run_id",
+    "mode",
+    "master",
+    "candidates",
+    "coverage",
+    "opening_soon",
+    "signals",
+    "portals",
+    "suggested_owners",
+    "limitations"
+  ],
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "IST calendar date of the run."
+    },
+    "mode": {
+      "enum": [
+        "research",
+        "production"
+      ]
+    },
+    "master": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "available",
+        "sha256",
+        "note"
+      ],
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "owner",
+          "programme_key",
+          "edition",
+          "new_cycle_evidence",
+          "kind",
+          "url",
+          "place",
+          "type",
+          "engagement_type",
+          "business_impact",
+          "relevance",
+          "deadline",
+          "deadline_note",
+          "expected_opening",
+          "lookalike",
+          "channels",
+          "filters",
+          "reason",
+          "caveats",
+          "evidence",
+          "score_components"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Programme name as the organiser writes it, with edition/cohort if known."
+          },
+          "owner": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Organiser / programme owner."
+          },
+          "programme_key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Stable family key across editions, e.g. 'saint-gobain wiin' (normalised owner + programme)."
+          },
+          "edition": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Cycle identifier such as '2027', 'Cohort 5', or 'unspecified'."
+          },
+          "new_cycle_evidence": {
+            "type": "string",
+            "description": "Evidence that this is a NEW, currently open edition of a programme seen before; empty otherwise."
+          },
+          "kind": {
+            "enum": [
+              "opportunity",
+              "news",
+              "event"
+            ],
+            "description": "news = article/announcement without a live call (Tier 3 NEWS)."
+          },
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Official application or programme URL (never an aggregator if the official page exists)."
+          },
+          "place": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "Accelerator, Corporate Pilot Challenge, Award, Competition, Government Program, Testbed / Sandbox, Venture Client, Landing Pad, ..."
+          },
+          "engagement_type": {
+            "type": "string"
+          },
+          "business_impact": {
+            "type": "string"
+          },
+          "relevance": {
+            "type": "string",
+            "minLength": 1,
+            "description": "2-3 specific sentences linking the programme's problem/offer to a viAct module and commercial route."
+          },
+          "deadline": {
+            "type": "string",
+            "pattern": "^(\\d{4}-\\d{2}-\\d{2}|Rolling applications|Deadline not confirmed)$"
+          },
+          "deadline_note": {
+            "type": "string",
+            "description": "Time zone / time of day / source of the deadline."
+          },
+          "expected_opening": {
+            "type": "string",
+            "description": "For NOT-OPEN items: expected next opening (ISO date or month) with basis."
+          },
+          "lookalike": {
+            "type": "string",
+            "minLength": 1
+          },
+          "channels": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "C1",
+                "C2",
+                "C3",
+                "C4",
+                "C5",
+                "C6"
+              ]
+            }
+          },
+          "filters": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "F1",
+              "F2",
+              "F3",
+              "F4",
+              "F5",
+              "F6",
+              "F7"
+            ],
+            "properties": {
+              "F1": {
+                "enum": [
+                  "pass",
+                  "fail",
+                  "unknown"
+                ]
+              },
+              "F2": {
+                "enum": [
+                  "pass",
+                  "fail",
+                  "unknown"
+                ]
+              },
+              "F3": {
+                "enum": [
+                  "pass",
+                  "fail",
+                  "unknown"
+                ]
+              },
+              "F4": {
+                "enum": [
+                  "pass",
+                  "fail",
+                  "unknown"
+                ]
+              },
+              "F5": {
+                "enum": [
+                  "pass",
+                  "fail",
+                  "unknown"
+                ]
+              },
+              "F6": {
+                "enum": [
+                  "pass",
+                  "fail",
+                  "unknown"
+                ]
+              },
+              "F7": {
+                "enum": [
+                  "pass",
+                  "fail",
+                  "unknown"
+                ]
+              }
+            }
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why a filter failed (required when any filter fails)."
+          },
+          "caveats": {
+            "type": "string",
+            "description": "Exactly what is unverified (required for Tier 2 / unknown filters)."
+          },
+          "evidence": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "url",
+                "finding"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "finding": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "score_components": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "engagement",
+              "theme",
+              "geography",
+              "verification",
+              "effort"
+            ],
+            "properties": {
+              "engagement": {
+                "enum": [
+                  30,
+                  25,
+                  18,
+                  12,
+                  0
+                ]
+              },
+              "theme": {
+                "enum": [
+                  25,
+                  15,
+                  5,
+                  0
+                ]
+              },
+              "geography": {
+                "enum": [
+                  20,
+                  12,
+                  6,
+                  0
+                ]
+              },
+              "verification": {
+                "enum": [
+                  15,
+                  7,
+                  0
+                ]
+              },
+              "effort": {
+                "enum": [
+                  10,
+                  5,
+                  0
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "coverage": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "channel",
+          "source",
+          "status",
+          "items",
+          "note"
+        ],
+        "properties": {
+          "channel": {
+            "enum": [
+              "C1",
+              "C2",
+              "C3",
+              "C4",
+              "C5",
+              "C6"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "enum": [
+              "checked",
+              "partial",
+              "inaccessible",
+              "not-worked"
+            ]
+          },
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "opening_soon": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "owner",
+          "expected_opening",
+          "url",
+          "basis"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "owner": {
+            "type": "string"
+          },
+          "expected_opening": {
+            "type": "string",
+            "minLength": 1
+          },
+          "url": {
+            "type": "string"
+          },
+          "basis": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "signals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "company",
+          "signal",
+          "url"
+        ],
+        "properties": {
+          "company": {
+            "type": "string",
+            "minLength": 1
+          },
+          "signal": {
+            "type": "string",
+            "minLength": 1
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "portals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "url",
+          "note"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "url": {
+            "type": "string",
+            "minLength": 1
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "suggested_owners": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "owner",
+          "programme",
+          "url",
+          "why"
+        ],
+        "properties": {
+          "owner": {
+            "type": "string",
+            "minLength": 1
+          },
+          "programme": {
+            "type": "string",
+            "minLength": 1
+          },
+          "url": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  }
+}

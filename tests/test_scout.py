@@ -1,0 +1,398 @@
+"""Offline tests: synthetic fixtures only (no real opportunities, no master data, no network)."""
+import copy
+import datetime as dt
+import io
+import json
+import os
+import re
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout, redirect_stderr
+from pathlib import Path
+from unittest.mock import patch
+
+from openpyxl import Workbook, load_workbook
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import scout  # noqa: E402
+from scout_engine import digest, locks, master, model, state as st  # noqa: E402
+from scout_engine.common import CONFIG, MASTER_ID, TRACKER_HEADERS, read_json, today_ist  # noqa: E402
+from scout_engine.workbook import records_bytes, tracker_bytes  # noqa: E402
+
+TODAY = today_ist()
+
+
+def cand(**kw):
+    c = dict(name="TEST Pilot Challenge", owner="Example Corp", programme_key="example corp pilot",
+             edition="2027", new_cycle_evidence="", kind="opportunity", url="https://example.com/pilot",
+             place="Singapore", type="Corporate Pilot Challenge", engagement_type="Funded pilot",
+             business_impact="Paid PoC with a named owner.", relevance="TEST ONLY — fixture relevance.",
+             deadline=(TODAY + dt.timedelta(days=40)).isoformat(), deadline_note="23:59 SGT",
+             expected_opening="", lookalike="PortXL", channels=["C4"],
+             filters={f"F{i}": "pass" for i in range(1, 8)}, reason="", caveats="",
+             evidence=[{"url": "https://example.com/pilot", "finding": "Fixture only"}],
+             score_components=dict(engagement=30, theme=25, geography=20, verification=15, effort=10))
+    c.update(kw)
+    return c
+
+
+def run(*cands, mode="research", run_id=None):
+    return {"run_id": run_id or TODAY.isoformat(), "mode": mode,
+            "master": {"available": True, "sha256": "x", "note": "fixture"},
+            "candidates": list(cands),
+            "coverage": [dict(channel=f"C{i}", source="Fixture", status="checked", items=0, note="")
+                         for i in range(1, 7)],
+            "opening_soon": [], "signals": [], "portals": [], "suggested_owners": [], "limitations": []}
+
+
+def quiet(fn, *args):
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        code = fn(*args)
+    return code, out.getvalue(), err.getvalue()
+
+
+class Classification(unittest.TestCase):
+    def test_tier1_and_priority(self):
+        c = model.classify(cand())
+        self.assertEqual((c["tier"], c["score"], model.priority(c)), (1, 100, "Critical"))
+        c = model.classify(cand(score_components=dict(engagement=18, theme=15, geography=20, verification=15, effort=10)))
+        self.assertEqual((c["tier"], c["score"], model.priority(c)), (1, 78, "High"))
+
+    def test_tier2_score_band_and_single_unverified(self):
+        c = model.classify(cand(score_components=dict(engagement=12, theme=15, geography=12, verification=15, effort=5)))
+        self.assertEqual((c["tier"], c["score"], model.priority(c)), (2, 59, "Medium"))
+        c = model.classify(cand(deadline="Deadline not confirmed", caveats="Deadline not published"))
+        self.assertEqual(c["tier"], 2)
+        c = model.classify(cand(filters={**cand()["filters"], "F4": "unknown"}, caveats="Fee unclear"))
+        self.assertEqual(c["tier"], 2)
+
+    def test_tier3_codes(self):
+        self.assertEqual(model.classify(cand(filters={**cand()["filters"], "F4": "fail"}, reason="Fee"))["reason_code"], "FEE")
+        both = {**cand()["filters"], "F1": "fail", "F5": "fail"}
+        self.assertEqual(model.classify(cand(filters=both, reason="x"))["reason_code"], "NOT-OPEN, TRAVEL")
+        self.assertEqual(model.classify(cand(kind="news"))["reason_code"], "NEWS")
+        two = {**cand()["filters"], "F2": "unknown", "F4": "unknown"}
+        self.assertEqual(model.classify(cand(filters=two, caveats="x"))["reason_code"], "UNVERIFIED")
+        self.assertEqual(model.classify(cand(filters={**cand()["filters"], "F3": "unknown"}, caveats="x"))["reason_code"], "UNVERIFIED")
+        low = dict(engagement=12, theme=5, geography=6, verification=15, effort=10)
+        self.assertEqual(model.classify(cand(score_components=low))["reason_code"], "LOW-SCORE")
+
+    def test_timeline(self):
+        mk = lambda d: model.timeline(cand(deadline=(TODAY + dt.timedelta(days=d)).isoformat()), TODAY)
+        self.assertTrue(mk(5).startswith("⚡"))
+        self.assertTrue(mk(20).startswith("⏳"))
+        self.assertTrue(mk(45).startswith("🗓"))
+
+    def test_remark_and_reference_row(self):
+        c = model.classify(cand(channels=["C5", "C2"]))
+        r = model.remark(c)
+        self.assertTrue(r.startswith("✅ Link verified — registration open."))
+        self.assertIn("Lookalike: PortXL", r)
+        self.assertIn("Found via: C2, C5", r)
+        self.assertIn("🎯 Action: Apply before", r)
+        self.assertEqual(len(model.reference_row(c, TODAY)), 13)
+
+
+class Validation(unittest.TestCase):
+    def test_valid(self):
+        model.validate_run(run(cand()))
+
+    def test_rejections(self):
+        bad = run(); bad["coverage"].pop()
+        self.assertRaises(model.RunInvalid, model.validate_run, bad)
+        past = cand(deadline=(TODAY - dt.timedelta(days=1)).isoformat())
+        self.assertRaises(model.RunInvalid, model.validate_run, run(past))
+        self.assertRaises(model.RunInvalid, model.validate_run,
+                          run(cand(filters={**cand()["filters"], "F4": "fail"})))
+        self.assertRaises(model.RunInvalid, model.validate_run, run(cand(deadline="Deadline not confirmed")))
+        self.assertRaises(model.RunInvalid, model.validate_run, run(cand(url="javascript:alert(1)")))
+        self.assertRaises(model.RunInvalid, model.validate_run, run(cand(deadline="soon")))
+        blocked = run(); blocked["coverage"][0].update(status="inaccessible", note="")
+        self.assertRaises(model.RunInvalid, model.validate_run, blocked)
+
+
+class Dedup(unittest.TestCase):
+    def test_new_then_tracked_then_new_cycle(self):
+        s = st.new_state()
+        self.assertEqual(len(st.merge_run(run(cand()), s)["record"]["new_keys"]), 1)
+        again = st.merge_run(run(cand(url="https://www.example.com/pilot/?utm_source=x")), s)
+        self.assertEqual(again["record"]["new_keys"], [])
+        self.assertEqual(again["record"]["counts"]["already_tracked"], 1)
+        no_evidence = st.merge_run(run(cand(edition="2028")), s)
+        self.assertEqual(no_evidence["record"]["new_keys"], [], "edition change needs evidence")
+        nxt = st.merge_run(run(cand(edition="2028", name="TEST Pilot Challenge 2028",
+                                    new_cycle_evidence="2028 call open on official page")), s)
+        self.assertEqual(len(nxt["record"]["new_keys"]), 1)
+        self.assertEqual(len(s["entries"]), 2)
+        e = s["entries"][nxt["record"]["new_keys"][0]]
+        self.assertTrue(model.display_name(e).startswith("NEW CYCLE — "))
+
+    def test_deadline_update_keeps_row(self):
+        s = st.new_state()
+        st.merge_run(run(cand()), s)
+        later = (TODAY + dt.timedelta(days=60)).isoformat()
+        r = st.merge_run(run(cand(deadline=later)), s)
+        self.assertEqual(len(r["record"]["updated_keys"]), 1)
+        self.assertEqual(list(s["entries"].values())[0]["deadline"], later)
+        self.assertEqual(len(s["entries"]), 1)
+
+    def test_within_run_sightings_merge(self):
+        s = st.new_state()
+        r = st.merge_run(run(cand(channels=["C2"]), cand(channels=["C5"],
+                             evidence=[{"url": "https://example.com/x", "finding": "Second sighting"}])), s)
+        self.assertEqual(len(r["classified"]), 1)
+        self.assertEqual(r["classified"][0]["channels"], ["C2", "C5"])
+        self.assertEqual(len(r["classified"][0]["evidence"]), 2)
+
+    def test_tier3_recorded_not_tracked(self):
+        s = st.new_state()
+        closed = cand(filters={**cand()["filters"], "F1": "fail"}, reason="Closed", expected_opening="2027-03")
+        st.merge_run(run(closed), s)
+        self.assertEqual(s["entries"], {})
+        self.assertEqual(len(s["rejections"]), 1)
+        self.assertEqual(len(s["upcoming"]), 1)
+
+
+class Workbooks(unittest.TestCase):
+    def test_tracker_exact_columns_and_safety(self):
+        s = st.new_state()
+        st.merge_run(run(cand(relevance="=HYPERLINK(\"http://evil\")")), s)
+        wb = load_workbook(io.BytesIO(tracker_bytes(st.tracker_entries(s))))
+        ws = wb.active
+        self.assertEqual([c.value for c in ws[1]], TRACKER_HEADERS)
+        self.assertEqual(ws.max_column, 4)
+        self.assertEqual(ws["C2"].data_type, "s")
+        self.assertEqual(ws["B2"].hyperlink.target, "https://example.com/pilot")
+        self.assertIsInstance(ws["D2"].value, dt.datetime)
+
+    def test_rows_append_in_order(self):
+        s = st.new_state()
+        st.merge_run(run(cand(name="A first", programme_key="a", url="https://a.example/")), s)
+        st.merge_run(run(cand(name="B second", programme_key="b", url="https://b.example/",
+                              score_components=dict(engagement=30, theme=25, geography=20, verification=15, effort=10))), s)
+        ws = load_workbook(io.BytesIO(tracker_bytes(st.tracker_entries(s)))).active
+        self.assertEqual([ws["A2"].value, ws["A3"].value], ["A first", "B second"])
+
+    def test_records_tabs(self):
+        s = st.new_state()
+        st.merge_run(run(cand(), cand(name="Closed one", programme_key="c", url="https://c.example/",
+                                      filters={**cand()["filters"], "F1": "fail"}, reason="Closed")), s)
+        st.set_run_status(s, TODAY.isoformat(), "sent", digest_keys=[])
+        wb = load_workbook(io.BytesIO(records_bytes(s)))
+        self.assertEqual(wb.sheetnames, ["Scoring", "Eligibility", "Rejections", "Evidence", "Upcoming",
+                                         "Learning", "Runs"])
+        self.assertEqual(wb["Scoring"].max_row, 3)
+
+
+class Digest(unittest.TestCase):
+    def test_subject_and_escaping(self):
+        s = st.new_state()
+        soon = (TODAY + dt.timedelta(days=5)).isoformat()
+        m = st.merge_run(run(cand(name="<script>x</script>", deadline=soon)), s)
+        subj, text, html = digest.render(m, s, m["record"]["new_keys"], [], preview=False)
+        self.assertRegex(subj, r"^\[viAct Program Scout\] \w{3}, \d{2} \w{3} \d{4} — 1 Opportunities Found \(T1: 1, T2: 0\)$")
+        self.assertNotIn("<script>", html)
+        self.assertIn("ACT NOW", html)
+        self.assertIn("\t".join(TRACKER_HEADERS), text)
+        self.assertTrue(digest.subject(TODAY.isoformat(), [], True).startswith("[PREVIEW — NOT SENT]"))
+
+
+class Locks(unittest.TestCase):
+    now = dt.datetime(2026, 12, 17, 3, 35, tzinfo=dt.timezone.utc)
+
+    def f(self, title, minutes_ago):
+        return {"id": title, "title": title,
+                "createdTime": (self.now - dt.timedelta(minutes=minutes_ago)).isoformat().replace("+00:00", "Z")}
+
+    def test_protocol(self):
+        self.assertEqual(locks.decide([], self.now)["decision"], "CREATE")
+        self.assertEqual(locks.decide([self.f("lock-a", 10)], self.now)["decision"], "STOP")
+        stale = locks.decide([self.f("lock-old", 400)], self.now)
+        self.assertEqual((stale["decision"], stale["stale_ids"]), ("CREATE", ["lock-old"]))
+        both = [self.f("lock-mine", 1), self.f("lock-other", 2)]
+        self.assertEqual(locks.decide(both, self.now, "lock-mine")["decision"], "STOP")
+        self.assertEqual(locks.decide(both, self.now, "lock-other")["decision"], "PROCEED")
+        self.assertEqual(locks.decide([], self.now, "lock-mine")["decision"], "STOP")
+
+
+class Master(unittest.TestCase):
+    def synthetic(self, path, drop_tab=None):
+        wb = Workbook(); wb.remove(wb.active)
+        mr = wb.create_sheet("Master Report")
+        hdr = ["Rank", "Name", "Source", "Place", "Type", "Date / Deadline", "Master Score (/100)", "Priority",
+               "Business Impact", "Engagement Type", "Owner", "Timeline", "Official Link", "Remark",
+               "Current Application Status (Open/Closed)", "Status", "Passed to", "Remarks"]
+        mr.append(hdr)
+        row = lambda name, status, remark, typ="Accelerator": [1, name, "", "", typ, "", "", "", "", "", "", "",
+                                                               "https://x.example/", "", "", status, "", remark]
+        mr.append(row("Fee Award", "Rejected", "Paid"))
+        mr.append(row("Old Prog", "Skip", "Not relelvent"))
+        mr.append(row("Watch Me", "Monitor", "To be opened for next cycle"))
+        mr.append(row("Corp X partners with Hub Y", "", "News", "Media / PR"))
+        for tab in ("Programs & Awards", "Events", "Wishlist", "Master Report Archive"):
+            if tab == drop_tab:
+                continue
+            ws = wb.create_sheet(tab)
+            ws.append(["Name", "Place", "Date of Registration", "Type", "Official Link", "Relevance (1–10)",
+                       "Paid / Unpaid", "Remark", "Source", "Next Cycle Estimate"])
+            if tab == "Wishlist":
+                ws.append(["Expo Z", "", "", "Expo / Exhibition", "https://z.example/", "", "", "", "Events",
+                           dt.datetime(2027, 6, 1)])
+        wb.save(path)
+
+    def test_extract(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "m.xlsx"; self.synthetic(p)
+            ctx = master.extract(p, TODAY)
+        self.assertEqual(ctx["rule_summary"], {"FEE": 1, "THEME": 1})
+        names = {c["name"]: c for c in ctx["calendar"]}
+        self.assertIn("Watch Me", names)
+        self.assertEqual(names["Expo Z"]["category"], "event")
+        self.assertEqual(names["Expo Z"]["estimate"], "2027-06-01")
+        self.assertIn("Corp X partners with Hub Y", [s["name"] for s in ctx["signals"]])
+        self.assertNotIn("dedup", json.dumps(ctx).lower().replace("not for dedup", ""))
+
+    def test_missing_tab(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "m.xlsx"; self.synthetic(p, drop_tab="Wishlist")
+            self.assertRaises(RuntimeError, master.extract, p, TODAY)
+
+
+class ProductionCli(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, name, obj):
+        p = self.d / name
+        p.write_text(json.dumps(obj), encoding="utf-8")
+        return str(p)
+
+    def test_research_preview_never_production(self):
+        r = self.write("run.json", run(cand()))
+        code, out, _ = quiet(scout.main, ["preview", r, "--out", str(self.d / "pv")])
+        self.assertEqual(code, 0)
+        self.assertIn("PREVIEW ONLY", out)
+        self.assertTrue((self.d / "pv" / "email-preview.html").exists())
+        self.assertFalse((self.d / "pv" / "manifest.json").exists())
+
+    def test_gate(self):
+        r = self.write("run.json", run(cand(), mode="production"))
+        with patch.dict(os.environ, {"SCOUT_PRODUCTION_ENABLED": "false"}):
+            code, _, err = quiet(scout.main, ["prepare", r, "--fresh", "--out", str(self.d / "p")])
+        self.assertEqual(code, 2); self.assertIn("Production is disabled", err)
+        r2 = self.write("run2.json", run(cand(), mode="research"))
+        with patch.dict(os.environ, {"SCOUT_PRODUCTION_ENABLED": "true"}):
+            code, _, err = quiet(scout.main, ["prepare", r2, "--fresh", "--out", str(self.d / "p")])
+        self.assertEqual(code, 2)
+        blocked = run(cand(), mode="production")
+        for row in blocked["coverage"]:
+            if row["channel"] == "C3":
+                row.update(status="not-worked", note="blocked")
+        r3 = self.write("run3.json", blocked)
+        with patch.dict(os.environ, {"SCOUT_PRODUCTION_ENABLED": "true"}):
+            code, _, err = quiet(scout.main, ["prepare", r3, "--fresh", "--out", str(self.d / "p")])
+        self.assertEqual(code, 2); self.assertIn("C3", err)
+
+    def test_full_cycle_idempotent_and_carry_over(self):
+        env = {"SCOUT_PRODUCTION_ENABLED": "true"}
+        r = self.write("run.json", run(cand(), mode="production"))
+        out = self.d / "p1"
+        with patch.dict(os.environ, env):
+            self.assertEqual(quiet(scout.main, ["prepare", r, "--fresh", "--out", str(out)])[0], 0)
+        manifest = read_json(out / "manifest.json")
+        folders = {u["folder"] for u in manifest["uploads"].values()}
+        self.assertNotIn(MASTER_ID, folders)
+        self.assertTrue(all(u["file_ref"].startswith("sha256:") for u in manifest["uploads"].values()))
+        sending = manifest["uploads"]["state_sending"]["path"]
+        # A second prepare from the 'sending' state is refused (no duplicate email).
+        with patch.dict(os.environ, env):
+            code, _, err = quiet(scout.main, ["prepare", r, "--state", sending, "--out", str(self.d / "p2")])
+        self.assertEqual(code, 2); self.assertIn("sending", err)
+        self.assertEqual(quiet(scout.main, ["finalize", "--out", str(out), "--tracker-link", "https://drive/t?a=1&b=2",
+                                             "--records-link", "https://drive/r"])[0], 0)
+        html = (out / "email.html").read_text(encoding="utf-8")
+        self.assertIn("https://drive/t?a=1&amp;b=2", html)
+        self.assertNotIn("{{", html)
+        # Delivery fails -> next run (another day) carries the undelivered entry.
+        self.assertEqual(quiet(scout.main, ["mark-failed", "--out", str(out), "--error", "SMTP 500"])[0], 0)
+        failed = read_json(out / "manifest.json")["uploads"]["state_final"]["path"]
+        s = read_json(failed)
+        self.assertEqual(s["runs"][TODAY.isoformat()]["status"], "email_failed")
+        tomorrow = (TODAY + dt.timedelta(days=1)).isoformat()
+        with patch.dict(os.environ, env), patch.object(scout, "today_ist", lambda: TODAY + dt.timedelta(days=1)):
+            r2 = self.write("run_next.json", run(cand(name="Other", programme_key="other", url="https://o.example/"),
+                                                  mode="production", run_id=tomorrow))
+            self.assertEqual(quiet(scout.main, ["prepare", r2, "--state", failed, "--out", str(self.d / "p3")])[0], 0)
+        m3 = read_json(self.d / "p3" / "manifest.json")
+        self.assertEqual(len(m3["carried_keys"]), 1)
+        self.assertEqual(len(m3["digest_keys"]), 2)
+        self.assertIn("(T1: 2, T2: 0)", m3["subject"])
+        self.assertEqual(quiet(scout.main, ["mark-sent", "--out", str(self.d / "p3"), "--message-id", "m1"])[0], 0)
+        final = read_json(read_json(self.d / "p3" / "manifest.json")["uploads"]["state_final"]["path"])
+        self.assertTrue(all(e["delivered"] for e in final["entries"].values()))
+        # Same-day re-run after success is refused.
+        with patch.dict(os.environ, env), patch.object(scout, "today_ist", lambda: TODAY + dt.timedelta(days=1)):
+            code, _, err = quiet(scout.main, ["prepare", r2, "--state",
+                                              read_json(self.d / "p3" / "manifest.json")["uploads"]["state_final"]["path"],
+                                              "--out", str(self.d / "p4")])
+        self.assertEqual(code, 2); self.assertIn("already has status 'sent'", err)
+
+    def test_reconcile_and_latest_state(self):
+        env = {"SCOUT_PRODUCTION_ENABLED": "true"}
+        r = self.write("run.json", run(cand(), mode="production"))
+        with patch.dict(os.environ, env):
+            quiet(scout.main, ["prepare", r, "--fresh", "--out", str(self.d / "p")])
+        sending = read_json(self.d / "p" / "manifest.json")["uploads"]["state_sending"]["path"]
+        code, out, _ = quiet(scout.main, ["reconcile", "--state", sending, "--run-id", TODAY.isoformat(),
+                                          "--sent-message-id", "abc", "--out", str(self.d / "rc")])
+        self.assertEqual(code, 0)
+        s = read_json(json.loads(out)["upload"]["path"])
+        self.assertEqual(s["runs"][TODAY.isoformat()]["status"], "sent")
+        listing = self.write("l.json", {"files": [
+            {"id": "1", "title": "scout-state-2026-12-14-033000-sent.json.gz", "createdTime": "2026-12-14T03:40:00Z"},
+            {"id": "2", "title": "scout-state-2026-12-17-033000-sent.json.gz", "createdTime": "2026-12-17T03:40:00Z"},
+            {"id": "3", "title": "notes.txt", "createdTime": "2026-12-18T03:40:00Z"}]})
+        code, out, _ = quiet(scout.main, ["latest-state", "--listing", listing])
+        self.assertEqual(json.loads(out)["latest"]["id"], "2")
+
+
+class Repository(unittest.TestCase):
+    def test_no_secrets_or_private_data_committed(self):
+        gi = (ROOT / ".gitignore").read_text()
+        for pattern in ("scratch/", ".env", "*.xlsx"):
+            self.assertIn(pattern, gi)
+        self.assertNotEqual(CONFIG["scout_folder_id"], MASTER_ID)
+
+    def test_agents_and_skill_exist(self):
+        agents = {p.stem for p in (ROOT / ".claude" / "agents").glob("*.md")}
+        self.assertEqual(agents, {"c1-inbox", "c2-platforms", "c3-signals", "c4-programme-owners",
+                                  "c5-global-search", "c6-calendar", "verification-agent"})
+        self.assertTrue((ROOT / ".claude" / "skills" / "viact-opportunity-scout" / "SKILL.md").exists())
+
+    def test_reference_preserved_in_knowledge_base(self):
+        ref = re.sub(r"\s+", " ", (ROOT / "Opportunity_Scout_Reference.md").read_text())
+        for name in ("company-profile", "master-sheet", "reference-programmes", "c1-inbox", "c2-platforms",
+                     "c3-signals", "c4-programme-owners", "c5-global-search", "c6-calendar", "mission",
+                     "eligibility-and-scoring"):
+            body = re.sub(r"\s+", " ", (ROOT / "knowledge-base" / f"{name}.md").read_text())
+            verbatim = body.split("<!-- verbatim -->")[1] if "<!-- verbatim -->" in body else body
+            self.assertIn(verbatim.strip().replace("\\", ""), ref.replace("\\", ""), name)
+
+    def test_settings_deny_master_writes(self):
+        settings = json.loads((ROOT / ".claude" / "settings.json").read_text())
+        deny = settings["permissions"]["deny"]
+        for tool in ("mcp__Google_Sheets__update_values", "mcp__Google_Sheets__append_values",
+                     "mcp__Google_Drive__share_file", "mcp__Gmail__forward"):
+            self.assertIn(tool, deny)
+
+
+if __name__ == "__main__":
+    unittest.main()

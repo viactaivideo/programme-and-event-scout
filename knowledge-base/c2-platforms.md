@@ -1,0 +1,7 @@
+# c2 platforms
+
+Verbatim section of `Opportunity_Scout_Reference.md` (authoritative). Do not paraphrase or trim it.
+Project decisions that adapt it are in `team-decisions.md`.
+
+<!-- verbatim -->
+C2. SOURCE SWEEP — read every live listing in full (not just search results). Use Playwright/Chromium (pre-installed) for JavaScript pages. Record every source you could not read. Platforms/APIs: Leading Edge Only (/api/v1/networks/challenges and /api/v1/networks/portals), Agorize public challenge API + corporate subdomains, InnoCentive/Wazoku, Innoget, Ennomotive, NineSigma, WIIN (wiin.io), BeyondPilot, Plug and Play challenge offerings, EPRI Brightidea, matchbox.pt, Startup Portugal, F6S, b2match, Submittable, acceleratorapp.co, Vilcap, Venturelab, TechFounders, Startup Wise Guys, Unearthed, Hello Tomorrow, FundingBox, Innovate UK Business Connect iX, Sellafield Game Changers, Tata InnoVerse, Port Innovators Network, Opentop Valencia, HK EMSD E&M InnoPortal, Cradle (BIG / myopeninnovation), innovation-challenge.sg, Enterprise SG OIN, IMDA OIP, HKSTP, Cyberport, SGInnovate, in5, Hub71, Dubai PropTech Hub, Sandbox Dubai, Dubai Future Foundation, DEWA, SRTIP, KAUST, Monsha'at, SDAIA, MoMAH, NEOM, RDIA, QSTP/QRDI, MRANTI, MDEC, NAR REACH (all regions), Safetytech Accelerator, Free Electrons, MassChallenge, Plug and Play APAC/ME. Japanese local-government testbeds: Fukuoka, Kyoto, Kobe, Yokohama, Osaka, Tokyo (Tokyo Bay eSG, UPGRADE with TOKYO), Aichi, Sendai, Hiroshima, Hamamatsu, MLIT.

@@ -1,0 +1,4 @@
+# Offline engine dependencies (installed by setup/cloud_setup.sh). No Google SDKs: Google access
+# goes through the Claude connectors (Drive, Gmail, Sheets), so no keys live in this environment.
+openpyxl==3.1.5
+jsonschema>=4.23,<5

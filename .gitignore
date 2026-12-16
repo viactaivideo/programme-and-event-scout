@@ -1,0 +1,16 @@
+# Everything a run produces stays local and private: master extracts, inbox leads, state, workbooks.
+scratch/
+*.xlsx
+*.json.gz
+# Credentials must never be committed (this project needs none).
+.env
+.env.*
+credentials*.json
+*token*.json
+*.pem
+*.key
+.claude/settings.local.json
+# Python
+__pycache__/
+*.pyc
+.venv/

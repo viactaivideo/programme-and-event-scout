@@ -1,0 +1,48 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 scripts/scout.py:*)",
+      "Bash(python3 -m unittest:*)",
+      "Bash(python3 -m json.tool:*)",
+      "Bash(bash setup/cloud_setup.sh)",
+      "Bash(mkdir -p scratch/:*)",
+      "WebSearch",
+      "WebFetch",
+      "mcp__Google_Drive__search_files",
+      "mcp__Google_Drive__get_file_metadata",
+      "mcp__Google_Drive__download_file_content",
+      "mcp__Google_Drive__read_file_content",
+      "mcp__Gmail__search_threads",
+      "mcp__Gmail__get_thread",
+      "mcp__Gmail__get_message"
+    ],
+    "deny": [
+      "mcp__Google_Sheets__update_values",
+      "mcp__Google_Sheets__append_values",
+      "mcp__Google_Sheets__batch_clear_values",
+      "mcp__Google_Sheets__update_spreadsheet",
+      "mcp__Google_Sheets__update_formulas",
+      "mcp__Google_Sheets__insert_dimension",
+      "mcp__Google_Sheets__copy_sheet_to_another_spreadsheet",
+      "mcp__Google_Drive__share_file",
+      "mcp__Google_Drive__update_file",
+      "mcp__Google_Drive__copy_file",
+      "mcp__Google_Drive__request_access",
+      "mcp__Gmail__forward",
+      "mcp__Gmail__reply",
+      "mcp__Gmail__trash_message",
+      "mcp__Gmail__trash_thread",
+      "mcp__Gmail__delete_draft",
+      "mcp__Gmail__delete_label",
+      "mcp__Gmail__mark_message_spam",
+      "mcp__Gmail__mark_thread_spam",
+      "mcp__Gmail__label_message",
+      "mcp__Gmail__label_thread",
+      "mcp__Gmail__unlabel_message",
+      "mcp__Gmail__unlabel_thread",
+      "mcp__Gmail__update_message_labels",
+      "mcp__Gmail__create_label",
+      "mcp__Gmail__update_label"
+    ]
+  }
+}

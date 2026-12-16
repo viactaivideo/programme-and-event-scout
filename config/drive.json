@@ -1,0 +1,11 @@
+{
+  "_comment": "Drive locations used by Production Scout Mode. These IDs are not secrets: access is controlled by Google Drive sharing (only marketing@viact.ai can edit).",
+  "master_sheet_id": "1ww7CeAhKTbvSlC0RiW7iSGeJdS4YDVLnvdGTOo5MPw8",
+  "scout_folder_id": "1mpw-1i6PbB-lf7nOgfrvygGsFUOlVZ6i",
+  "state_folder_id": "1OkUVcMvp_GJ1Bh_7VxrIy1feUEYcLnfv",
+  "locks_folder_id": "1Tv3usd_6BlLIkAV_4dlX1ojJfsRW52Yp",
+  "tracker_title": "viAct_Opportunity_Tracker.xlsx",
+  "records_title": "viAct_Opportunity_Scout_Records.xlsx",
+  "recipient": "marketing@viact.ai",
+  "lock_ttl_hours": 3
+}
