@@ -141,9 +141,10 @@ Status of each item:
    - Setup script: `cd programme-and-event-scout && bash setup/cloud_setup.sh`.
    - Environment variable: `SCOUT_PRODUCTION_ENABLED=true`. Not a secret, and this repository has
      no secrets.
-   - Network: *limited* (package registries) is enough. Web research uses Claude's WebSearch and
-     WebFetch tools. Switching to *unrestricted* network would let the agent also run a headless
-     browser on JavaScript-only listings (decision D6). That is optional.
+   - Network: *unrestricted* (set 2026-12-16, decision D6). Under limited network no official
+     programme page could be opened, so nothing could be verified to Tier 1. The agent reads pages
+     with WebFetch and, when that fails, with the pre-installed headless browser
+     (`node scripts/fetch_page.js`). It never submits forms or logs in.
 2. **Connectors.** On marketing@viact.ai: **Gmail**, **Google Drive** and **Google Sheets**
    (Sheets is read-only via the deny list). The scheduled task stores only these three.
 3. **Scheduled task.** One cloud task with cron `CRON_TZ=Asia/Kolkata 0 9 * * 1,4`. It creates a

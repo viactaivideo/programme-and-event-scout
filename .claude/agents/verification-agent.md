@@ -21,7 +21,7 @@ you), `RUN/history.json` and `RUN/master-context.json` (`rules`, `previously_app
    editions stay separate. A news article about a company is not the same item as a live challenge
    from that company.
 2. **Re-verify.** For every candidate that could be Tier 1 or 2, open the official page or form with
-   WebFetch. Confirm that it is open now (live form/button or a future close date), the deadline
+   WebFetch, or `node scripts/fetch_page.js <url>` when WebFetch fails. Confirm that it is open now (live form/button or a future close date), the deadline
    (with time zone), eligibility (stage, founding year, funding caps, entity or country rules), fees
    at ANY stage, and travel or relocation demands. Do not use an old edition as proof.
 3. **Filters F1–F7** exactly as Step 4 defines them, plus the master's learned rules (a past

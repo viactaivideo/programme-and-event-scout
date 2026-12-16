@@ -22,7 +22,8 @@ and `knowledge-base/tools-and-cloud.md`.
 1. Take the platforms in your slice in the order listed in C2. For each, read every live listing
    **in full**, not just search snippets: challenge index pages, each open challenge page, and the
    documented APIs (Leading Edge Only `/api/v1/networks/challenges` and `/api/v1/networks/portals`,
-   the Agorize public challenge API and corporate subdomains). Use WebFetch.
+   the Agorize public challenge API and corporate subdomains). Use WebFetch; for JavaScript-only listings or blocked pages use
+   `node scripts/fetch_page.js <url> --links` (headless Chromium, read-only).
 2. If a listing needs JavaScript or is blocked (D6), try its sitemap, RSS feed, API endpoint, or a
    `WebSearch` with `site:<domain>` plus "challenge" / "call" / "apply" to find the individual pages.
    Record it as `partial` or `inaccessible` with exactly what failed. Every source you could not read
