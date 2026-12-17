@@ -241,6 +241,24 @@ class Digest(unittest.TestCase):
         self.assertEqual(wb["Coverage"].max_row, 1 + 6 + 600 + 60)
 
 
+class EmailSize(unittest.TestCase):
+    def test_long_tier2_rows_keep_email_small(self):
+        s = st.new_state()
+        big = run(*[cand(programme_key=f"t{i}", name=f"Programme {i}", owner=f"Org {i}", score=80,
+                         url=f"https://example.com/t{i}", filters={**{f"F{j}": "pass" for j in range(1, 8)},
+                                                                   "F4": "unknown"},
+                         caveats="Fee not stated on the official page. " * 12,
+                         relevance="Matches viAct PPE and red-zone monitoring on live sites. " * 15)
+                    for i in range(40)])
+        m = st.merge_run(big, s)
+        _, text, html = digest.render(m, s, m["record"]["new_keys"], [], preview=False)
+        self.assertLess(len(html.encode()), 60_000)
+        self.assertLess(len(text.encode()), 60_000)
+        self.assertIn("shortened in this email", html)
+        self.assertEqual(digest.shorten("short"), "short")
+        self.assertTrue(digest.shorten("Alpha beta. " * 60).endswith(" …"))
+
+
 class Locks(unittest.TestCase):
     now = dt.datetime(2026, 12, 17, 3, 35, tzinfo=dt.timezone.utc)
 

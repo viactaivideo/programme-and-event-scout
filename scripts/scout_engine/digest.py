@@ -10,6 +10,10 @@ from .model import clean_caveats, days_left, rank_key, tracker_row
 # The email stays well under Gmail's ~102 KB clipping limit: long lists are capped here and given in
 # full in the Records workbook (tabs Rejections, Upcoming, Learning and Coverage).
 CAP = {"tier3": 25, "upcoming": 25, "signals": 15, "portals": 15, "gaps": 6, "limitations": 12}
+# The email is a digest: the full "Relevance to viAct" text lives in the attached tracker. Long cells
+# make the message exceed Gmail's clipping limit and too large to pass through the mail connector.
+EMAIL_CELL_CHARS = 300
+EMAIL_CAVEAT_CHARS = 220
 
 LINK_TOKEN = "{{TRACKER_LINK}}"
 RECORDS_TOKEN = "{{RECORDS_LINK}}"
@@ -64,6 +68,25 @@ def _tsv(rows):
     return "\n".join("\t".join(clean(v) for v in r) for r in [TRACKER_HEADERS, *rows])
 
 
+def shorten(text: str, limit: int = EMAIL_CELL_CHARS) -> str:
+    """Cut text for the email at a sentence or word boundary; the workbook keeps the full text."""
+    text = " ".join(str(text).split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    for sep in (". ", "; ", ", ", " "):
+        i = cut.rfind(sep)
+        if i >= limit // 2:
+            cut = cut[:i + (1 if sep == ". " else 0)]
+            break
+    return cut.rstrip(" ,;") + " …"
+
+
+def email_row(e: dict) -> list[str]:
+    name, url, relevance, deadline = tracker_row(e)
+    return [name, url, shorten(relevance), deadline]
+
+
 def _more(total: int, shown: int, tab: str) -> str:
     return f"… and {total - shown} more in the Records workbook, tab {tab}." if total > shown else ""
 
@@ -73,7 +96,7 @@ def render(merged: dict, state: dict, digest_keys: list[str], carried_keys: list
     run, record, classified = merged["run"], merged["record"], merged["classified"]
     run_day = dt.date.fromisoformat(run["run_id"])
     entries = sorted((state["entries"][k] for k in digest_keys), key=rank_key)
-    new_rows = [tracker_row(e) for e in entries]
+    new_rows = [email_row(e) for e in entries]
     urgent = [e for e in entries if (d := days_left(e, run_day)) is not None and 0 <= d < 14]
     updated = [state["entries"][k] for k in record["updated_keys"]]
     caveats = [e for e in entries if e["tier"] == 2 and e.get("caveats")]
@@ -125,25 +148,28 @@ def render(merged: dict, state: dict, digest_keys: list[str], carried_keys: list
              f'Folder: {_a(FOLDER_TOKEN, "viAct Opportunity Scout")}</p>')
 
     h.append(f'<h2 style="{CSS["h2"]}">⚡ ACT NOW — closing in under 14 days</h2>')
-    h.append(_table([tracker_row(e) for e in urgent]))
+    h.append(_table([email_row(e) for e in urgent]))
     h.append(f'<h2 style="{CSS["h2"]}">New opportunities (Tier 1 and Tier 2, ranked)</h2>')
     h.append(_table(new_rows))
+    h.append("<p><i>Relevance text is shortened in this email; the full text and caveats are in the attached "
+             "tracker and the Records workbook.</i></p>")
     if carried_keys:
         h.append(f"<p><i>Includes {len(carried_keys)} item(s) from an earlier run whose digest was not "
                  f"confirmed as delivered.</i></p>")
     h.append(f'<h2 style="{CSS["h2"]}">Deadline updates for opportunities already in the tracker</h2>')
     h.append(_ul([f"{escape(e['name'])} — now {escape(e['deadline'])} ({_a(e['url'], 'link')})" for e in updated]))
     h.append(f'<h2 style="{CSS["h2"]}">⚠ Verification caveats (Tier 2 — confirm on site)</h2>')
-    h.append(_ul([f"<b>{escape(e['name'])}</b>: {escape(clean_caveats(e['caveats']))}" for e in caveats]))
+    h.append(_ul([f"<b>{escape(e['name'])}</b>: {escape(shorten(clean_caveats(e['caveats']), EMAIL_CAVEAT_CHARS))}"
+                  for e in caveats]))
     h.append(f'<h2 style="{CSS["h2"]}">🗓 Opening soon / upcoming programmes</h2>')
     h.append(_ul([f"<b>{escape(u['name'])}</b> ({escape(u['owner'])}) — expected {escape(u['expected_opening'])}"
-                  f" · {escape(u['basis'])}" + (f" · {_a(u['url'], 'link')}" if u['url'] else "") for u in upcoming]))
+                  f" · {escape(shorten(u['basis'], EMAIL_CAVEAT_CHARS))}" + (f" · {_a(u['url'], 'link')}" if u['url'] else "") for u in upcoming]))
     if len(upcoming_all) > len(upcoming):
         h.append(f"<p><i>{_more(len(upcoming_all), len(upcoming), 'Upcoming')}</i></p>")
     h.append(f'<h2 style="{CSS["h2"]}">Tier 3 — filtered out ({len(tier3_all)})</h2>')
     h.append(f"<p>By reason: {escape(t3_summary) or 'none'}. Closest misses first:</p>")
     h.append(_ul([f"{escape(c['name'])} — <b>{escape(c['reason_code'])}</b>: "
-                  f"{escape(c.get('reason') or c.get('caveats') or '')}"
+                  f"{escape(shorten(c.get('reason') or c.get('caveats') or '', EMAIL_CAVEAT_CHARS))}"
                   + (f" (expected opening {escape(c['expected_opening'])})" if c.get("expected_opening") else "")
                   for c in tier3]))
     if _more(len(tier3_all), len(tier3), "Rejections"):
@@ -180,12 +206,13 @@ def render(merged: dict, state: dict, digest_keys: list[str], carried_keys: list
         t.append("None.")
     t += ["", "NEW OPPORTUNITIES (tab-separated, paste-ready)", _tsv(new_rows), "",
           "DEADLINE UPDATES"] + ([f"- {e['name']} — {e['deadline']}" for e in updated] or ["None."])
-    t += ["", "VERIFICATION CAVEATS"] + ([f"- {e['name']}: {clean_caveats(e['caveats'])}" for e in caveats] or ["None."])
-    t += ["", "OPENING SOON / UPCOMING"] + ([f"- {u['name']} ({u['owner']}) — {u['expected_opening']} — {u['basis']}"
+    t += ["", "VERIFICATION CAVEATS"] + ([f"- {e['name']}: {shorten(clean_caveats(e['caveats']), EMAIL_CAVEAT_CHARS)}"
+                                         for e in caveats] or ["None."])
+    t += ["", "OPENING SOON / UPCOMING"] + ([f"- {u['name']} ({u['owner']}) — {u['expected_opening']} — {shorten(u['basis'], EMAIL_CAVEAT_CHARS)}"
                                             for u in upcoming] or ["None."])
     t += [x for x in [_more(len(upcoming_all), len(upcoming), "Upcoming")] if x]
     t += ["", f"TIER 3 — FILTERED OUT ({len(tier3_all)}) — by reason: {t3_summary or 'none'}"]
-    t += [f"- {c['name']} — {c['reason_code']}: {c.get('reason') or c.get('caveats') or ''}" for c in tier3]
+    t += [f"- {c['name']} — {c['reason_code']}: {shorten(c.get('reason') or c.get('caveats') or '', EMAIL_CAVEAT_CHARS)}" for c in tier3]
     t += [x for x in [_more(len(tier3_all), len(tier3), "Rejections")] if x]
     t += ["", "NEW SIGNALS"] + ([f"- {s['company']}: {s['signal']} {s['url']}" for s in signals] or ["None."])
     t += ["", "ALWAYS-OPEN PORTALS"] + ([f"- {p['name']}: {p['url']} — {p['note']}" for p in portals] or ["None."])

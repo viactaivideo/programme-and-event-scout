@@ -181,6 +181,8 @@ No API keys or service accounts are used.
 | `STOPPED: Runs [...] are 'sending'` | The agent reconciles automatically at the start of the next run (P2). Manually: ask Claude to "reconcile the pending scout run against Gmail Sent". |
 | A source is repeatedly unreadable | See the **Learning** tab in the records workbook. Consider unrestricted network (D6) or an alternative source. |
 | Wrong entry in the tracker | Don't edit the xlsx: it is regenerated each run. Open a PR adding a reviewer rule or fix, or ask the administrator. |
+| Run stopped by a usage limit | A full run (six scouts, nine verifier batches) is expensive. Agents resume when the limit resets; the lock expires after 3 hours, so re-take it before continuing. To cut cost, verify in waves of three batches or trim the C6 slices. |
+| Email too large for the connector | `python3 scripts/scout.py render-email <run.json> --out <publish dir>` regenerates the email templates with shortened cells, then run `finalize` again. State and workbooks are untouched. |
 
 ## 7. Repository layout
 

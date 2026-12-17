@@ -147,6 +147,11 @@ and `uploads.records` the same way as in P5, with the xlsx MIME type from the ma
 
 **P7. Finalise the email.** Run
 `PY finalize --out $RUN/publish --tracker-link <tracker viewUrl> --records-link <records viewUrl>`.
+The email body is passed inline to Gmail `send_message` (`htmlBody` = `email.html`, attachment = the
+manifest `email.attachment` file reference), so the digest keeps it compact: relevance cells are
+shortened and the full text lives in the tracker. If `email.html` is still over ~80 KB, or the
+templates need regenerating after a code fix, run `PY render-email $RUN/run.json --out $RUN/publish`
+and then `finalize` again; this touches only the email files, never the state or workbooks.
 
 **P8. Duplicate-email check.** Run Gmail `search_threads` with the manifest `gmail_sent_query`. If a
 message with exactly the manifest subject already exists, do **not** send. Record it with

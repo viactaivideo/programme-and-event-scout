@@ -332,6 +332,20 @@ def cmd_prepare(a):
     print(json.dumps(manifest, indent=2, ensure_ascii=False))
 
 
+def cmd_render_email(a):
+    """Re-render only the email templates of a prepared run (state and workbooks are unchanged)."""
+    out = Path(a.out)
+    manifest = read_json(out / "manifest.json")
+    run = validate_run(read_json(a.run))
+    state = st.check_state(read_json(manifest["uploads"]["state_sending"]["path"]))
+    cl = read_json(out / "classified.json")
+    merged = {"run": run, "record": cl["record"], "classified": cl["classified"]}
+    subject, text, html = digest.render(merged, state, manifest["digest_keys"], manifest["carried_keys"], preview=False)
+    (out / "email.template.txt").write_text(text, encoding="utf-8")
+    (out / "email.template.html").write_text(html, encoding="utf-8")
+    print(json.dumps({"subject": subject, "html_bytes": len(html.encode()), "text_bytes": len(text.encode())}))
+
+
 def cmd_finalize(a):
     out = Path(a.out)
     manifest = read_json(out / "manifest.json")
@@ -400,6 +414,8 @@ def main(argv=None):
     s = sub.add_parser("prepare"); s.add_argument("run"); s.add_argument("--out", required=True)
     s.add_argument("--state"); s.add_argument("--fresh", action="store_true"); s.add_argument("--master-context")
     s.set_defaults(fn=cmd_prepare)
+    s = sub.add_parser("render-email"); s.add_argument("run"); s.add_argument("--out", required=True)
+    s.set_defaults(fn=cmd_render_email)
     s = sub.add_parser("finalize"); s.add_argument("--out", required=True)
     s.add_argument("--tracker-link", required=True); s.add_argument("--records-link", required=True)
     s.set_defaults(fn=cmd_finalize)
