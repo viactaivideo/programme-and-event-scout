@@ -74,7 +74,7 @@ def _write_outputs(out: Path, merged: dict, state: dict, digest_keys, carried, p
     out.mkdir(parents=True, exist_ok=True)
     tracker = out / TRACKER_TITLE
     records = out / RECORDS_TITLE
-    tracker.write_bytes(tracker_bytes(st.tracker_entries(state)))
+    tracker.write_bytes(tracker_bytes(st.tracker_entries(state), merged["record"].get("run_id")))
     records.write_bytes(records_bytes(state))
     subject, text, html = digest.render(merged, state, digest_keys, carried, preview)
     (out / "email.template.txt").write_text(text, encoding="utf-8")

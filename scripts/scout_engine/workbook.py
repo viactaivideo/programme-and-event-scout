@@ -52,13 +52,26 @@ def _sheet(ws, headers, rows, widths, link_cols=(), date_cols=()):
     ws.sheet_view.showGridLines = False
 
 
-def tracker_bytes(entries: list[dict]) -> bytes:
-    """Main worksheet with EXACTLY: Name | URL | Relevance to viAct | Deadline for submission."""
+NEW_MARK = "[NEW] "
+
+
+def tracker_bytes(entries: list[dict], current_run: str | None = None) -> bytes:
+    """Main worksheet with EXACTLY: Name | URL | Relevance to viAct | Deadline for submission.
+
+    Rows first added by `current_run` carry a "[NEW] " prefix in the Name column so the team can
+    spot this run's additions at a glance. The prefix is recomputed on every run, so the next run's
+    workbook marks only its own additions and the earlier rows appear without it.
+    """
+    rows = []
+    for e in entries:
+        row = tracker_row(e)
+        if current_run and e.get("first_run") == current_run:
+            row[0] = NEW_MARK + row[0]
+        rows.append(row)
     wb = Workbook()
     ws = wb.active
     ws.title = "Opportunities"
-    _sheet(ws, TRACKER_HEADERS, [tracker_row(e) for e in entries], [44, 52, 90, 24],
-           link_cols={2}, date_cols={4})
+    _sheet(ws, TRACKER_HEADERS, rows, [44, 52, 90, 24], link_cols={2}, date_cols={4})
     ws.page_setup.orientation = "landscape"
     ws.page_setup.fitToWidth = 1
     buf = io.BytesIO()

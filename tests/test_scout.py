@@ -200,6 +200,19 @@ class Workbooks(unittest.TestCase):
         ws = load_workbook(io.BytesIO(tracker_bytes(st.tracker_entries(s)))).active
         self.assertEqual([ws["A2"].value, ws["A3"].value], ["A first", "B second"])
 
+    def test_new_marker_moves_with_each_run(self):
+        s = st.new_state()
+        st.merge_run(run(cand(name="A first", programme_key="a", url="https://a.example/")), s)
+        later = run(cand(name="B second", programme_key="b", url="https://b.example/"))
+        later["run_id"] = "2026-12-24"
+        st.merge_run(later, s)
+        ws = load_workbook(io.BytesIO(tracker_bytes(st.tracker_entries(s), "2026-12-24"))).active
+        self.assertEqual([ws["A2"].value, ws["A3"].value], ["A first", "[NEW] B second"])
+        ws = load_workbook(io.BytesIO(tracker_bytes(st.tracker_entries(s), TODAY.isoformat()))).active
+        self.assertEqual([ws["A2"].value, ws["A3"].value], ["[NEW] A first", "B second"])
+        ws = load_workbook(io.BytesIO(tracker_bytes(st.tracker_entries(s)))).active
+        self.assertEqual(ws["A3"].value, "B second")
+
     def test_records_tabs(self):
         s = st.new_state()
         st.merge_run(run(cand(), cand(name="Closed one", programme_key="c", url="https://c.example/",
