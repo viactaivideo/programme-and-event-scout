@@ -20,7 +20,7 @@ dropped.
 |---|---|---|
 | Started by | Any authorised teammate | The scheduled task (Mon & Thu 09:00 IST), or the administrator in an attended test |
 | Requires | nothing | The prompt says "Production Scout Mode" **and** `echo $SCOUT_PRODUCTION_ENABLED` prints `true` |
-| Looks for | accelerators, cohorts, awards, competitions, open-innovation and pilot challenges, venture-client programmes, testbeds, sandboxes, landing pads that are open now or opening within 60 days. Never tenders, procurement notices, RFPs or government "I&T wishes" (D14: `kind: tender`, Tier 3 TENDER). | same |
+| Looks for | accelerators, cohorts, awards, competitions, open-innovation and pilot challenges, venture-client programmes, testbeds, sandboxes, landing pads that are open now or opening within 60 days. Never tenders, procurement notices, RFPs or government "I&T wishes" (D14: `kind: tender`, Tier 3 TENDER), and never an opening the team has already applied for on its task sheet (D15: Tier 3 APPLIED). | same |
 | Writes | `scratch/` only | Drive folder *viAct Opportunity Scout*: state, tracker Google Sheet, records, lock. One email. |
 
 If production is requested but the variable is not `true`, stop and say so. Do not fall back to
@@ -48,11 +48,22 @@ RUN_ID=$(TZ=Asia/Kolkata date +%F); RUN=scratch/runs/$RUN_ID; mkdir -p $RUN/chan
    and run `PY history-summary --state <path> --out $RUN/history.json`. Otherwise run
    `PY history-summary --out $RUN/history.json` (empty: fresh tracker). In Research Mode this copy is
    only read, never uploaded.
+3. **Team task sheet** (D15: what the team has already applied for; read-only). Call the Sheets
+   connector `get_values` with `spreadsheetId` = `applied_sheet_id` and `range` = `applied_sheet_range`
+   from `config/drive.json` (columns A:F only; never read the Remarks column). Save the result JSON
+   with the Write tool as `$RUN/applied-values.json`, run
+   `PY applied-extract $RUN/applied-values.json --out $RUN/applied-context.json` (keeps only name,
+   URL, status, deadline and assignee) and add `--applied $RUN/applied-context.json` to
+   `history-summary`, `preview` and `prepare`. Rows with Status `Done` are openings the team applied
+   for: the engine classifies matching candidates Tier 3 `APPLIED` and removes matching tracker rows.
+   If the sheet cannot be read, continue without it and record the limitation; production should
+   not skip it without saying so in the digest limitations.
 
 ## 2. Discovery: parallel channel scouts
 
 Launch the project subagents **in parallel** (one message, several Agent calls). Give each:
-`RUN_ID`, the run directory, the mode, the paths of `master-context.json` and `history.json`, and the
+`RUN_ID`, the run directory, the mode, the paths of `master-context.json` and `history.json` (which
+now also lists the team sheet's `applied` rows), and the
 slice assigned to it. Long channels are split into slices, so each scout can finish its list
 thoroughly:
 
@@ -97,7 +108,7 @@ Fix validation errors by correcting the data from the evidence, never by inventi
 ## 4R. Research Mode output
 
 ```bash
-PY preview $RUN/run.json --out $RUN/preview --master-context $RUN/master-context.json [--state <downloaded state>]
+PY preview $RUN/run.json --out $RUN/preview --master-context $RUN/master-context.json --applied $RUN/applied-context.json [--state <downloaded state>]
 ```
 
 Report the counts (new Tier 1 and Tier 2, Tier 3 by code), the urgent items, the four-column table
@@ -129,7 +140,7 @@ here:** no uploads, no email, no lock, no state.
 
 **P3. Research.** Do Steps 2 and 3 with `--mode production`.
 
-**P4. Prepare.** Run `PY prepare $RUN/run.json --out $RUN/publish --state <latest state path>`
+**P4. Prepare.** Run `PY prepare $RUN/run.json --out $RUN/publish --state <latest state path> --applied $RUN/applied-context.json`
 (or `--fresh` if no state exists) `--master-context $RUN/master-context.json`. If it prints
 `STOPPED`, report the reason and go to failure handling: never work around it. It writes
 `manifest.json` with every upload, its `file_ref` and the subject.

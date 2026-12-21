@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 import datetime as dt
 
+from .applied import APPLIED, applied_match, match as sheet_match
 from .common import ROLLING, TENDER, UNCONFIRMED, is_iso_date, norm, now_utc, tender_match, url_norm
 from .model import classify, rank_key
 
@@ -113,15 +114,23 @@ def _dedupe_within_run(candidates: list[dict]) -> list[dict]:
     return kept
 
 
-def merge_run(run: dict, state: dict) -> dict:
-    """Classify a validated run and merge it into `state` (mutated). Returns the run record."""
+def merge_run(run: dict, state: dict, applied: dict | None = None) -> dict:
+    """Classify a validated run and merge it into `state` (mutated). Returns the run record.
+
+    `applied` is the sanitised team task sheet (applied.extract): a candidate the team already
+    applied for (D15) is Tier 3 APPLIED and never reaches the tracker.
+    """
     check_state(state)
     run_id = run["run_id"]
     stamp = now_utc().isoformat()
     classified = _dedupe_within_run([classify(c) for c in run["candidates"]])
+    _apply_team_sheet(classified, applied, run_day(run_id))
     shared = shared_urls(run["candidates"])
     new_keys, updated_keys, tracked = [], [], []
-    retracted_keys = _retract_tenders(state, run_id)
+    retracted_keys = _retract(state, run_id, applied)
+    if applied:
+        state["learning"]["applied_sheet"] = {k: applied.get(k) for k in ("source", "extracted_on", "sha256", "applied_count")}
+        state["learning"]["applied_sheet"]["rows"] = len(applied["rows"])
 
     for c in classified:
         if c["tier"] == 3:
@@ -187,7 +196,8 @@ def merge_run(run: dict, state: dict) -> dict:
                    "tier1": sum(1 for k in new_keys if state["entries"][k]["tier"] == 1),
                    "tier2": sum(1 for k in new_keys if state["entries"][k]["tier"] == 2),
                    "tier3": tiers.count(3) - len(tracked), "already_tracked": len(tracked),
-                   "updated": len(updated_keys), "retracted": len(retracted_keys)},
+                   "updated": len(updated_keys), "retracted": len(retracted_keys),
+                   "applied": sum(1 for c in classified if c["reason_code"] == APPLIED)},
         "coverage": {s: sum(1 for r in run["coverage"] if r["status"] == s)
                      for s in ("checked", "partial", "inaccessible", "not-worked")},
         "new_keys": new_keys, "updated_keys": updated_keys, "retracted_keys": retracted_keys,
@@ -199,21 +209,49 @@ def merge_run(run: dict, state: dict) -> dict:
     return {"record": record, "classified": classified, "run": run}
 
 
-def _retract_tenders(state: dict, run_id: str) -> list[str]:
-    """D14: move tracker rows that are tenders/procurement (by the current exclusion rules) to rejections.
+def _team_sheet_note(row: dict) -> str:
+    who = f", assigned {row['assigned']}" if row.get("assigned") else ""
+    return f"Team task sheet row {row['row']}: status '{row['status'] or 'blank'}'{who}."
 
-    Runs on every merge, so a rule added after an entry was published removes it from the tracker
-    at the next run; the full Sheet rewrite then drops the row and the digest reports the removal.
+
+def _apply_team_sheet(classified: list[dict], applied: dict | None, day: dt.date) -> None:
+    """D15: a candidate the team already applied for is Tier 3 APPLIED; other sheet rows add a note."""
+    if not applied:
+        return
+    for c in classified:
+        row = sheet_match(c, applied)
+        if not row:
+            continue
+        c["team_sheet"] = {k: row[k] for k in ("row", "name", "status", "applied", "assigned")}
+        if applied_match(c, applied, day):
+            c["tier"], c["reason_code"] = 3, APPLIED
+            c["reason"] = (f"Already applied for by the team (D15). {_team_sheet_note(row)} "
+                           f"Only an evidenced later opening after a dated, passed deadline is reported again.")
+        elif c["tier"] < 3:
+            c["caveats"] = (c.get("caveats", "").rstrip() + " " + _team_sheet_note(row)).strip()
+
+
+def _retract(state: dict, run_id: str, applied: dict | None) -> list[str]:
+    """Move tracker rows that the current rules exclude to rejections: tenders (D14) and openings the
+    team has already applied for (D15).
+
+    Runs on every merge, so a rule or sheet row added after an entry was published removes it from
+    the tracker at the next run; the full Sheet rewrite then drops the row and the digest reports it.
     """
     retracted = []
     for key in list(state["entries"]):
         entry = state["entries"][key]
         hit = tender_match(entry)
-        if not hit:
-            continue
+        if hit:
+            code, why = TENDER, f"tender/procurement, not a programme (D14; matched '{hit}')"
+        else:
+            row = applied_match(entry, applied, run_day(run_id))
+            if not row:
+                continue
+            code, why = APPLIED, f"the team already applied for it (D15). {_team_sheet_note(row)}"
         rejected = state["entries"].pop(key)
-        rejected.update(tier=3, reason_code=TENDER, retracted_run=run_id, last_run=run_id,
-                        reason=f"Removed from the tracker: tender/procurement, not a programme (D14; matched '{hit}').")
+        rejected.update(tier=3, reason_code=code, retracted_run=run_id, last_run=run_id,
+                        reason=f"Removed from the tracker: {why}")
         for field in ("delivered", "delivered_run", "last_seen_run", "updated_run"):
             rejected.pop(field, None)
         state["rejections"][key] = rejected

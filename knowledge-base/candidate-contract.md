@@ -32,7 +32,7 @@ it saw, including closed, news, fee-charging and doubtful ones. Nothing is dropp
 | `owner` | The organiser or programme owner. |
 | `programme_key` | A stable family key across editions: lower-case owner + programme, e.g. `saint-gobain wiin`. Use the same key every run. |
 | `edition` | `2027`, `Cohort 5`, `Spring 2027`, or `unspecified`. |
-| `new_cycle_evidence` | Fill this only when a programme seen before has a **new, currently open** edition. Quote what proves it (e.g. "2027 call page live, closes 2027-02-28"). |
+| `new_cycle_evidence` | Fill this only when a programme seen before (in `history.json` `tracked`, or in its `applied` list from the team task sheet, D15) has a **new, currently open** edition. Quote what proves it (e.g. "2027 call page live, closes 2027-02-28"). |
 | `kind` | `opportunity`, `news` (article or announcement without a live call → Tier 3 NEWS), `event` (see D12), or `tender` (tender, procurement or contract notice, RFP/RFQ/RFI, supplier registration or government "I&T wish" → Tier 3 TENDER, D14). Report tenders you see, but never as `opportunity`. |
 | `url` | The official application or programme page. Use an aggregator only when no official page exists, and say so in `caveats`. **Never guess or construct a URL or domain.** Use only a URL you actually saw in a search result, an email or a fetched page. If none exists, use the URL of the page where you found the item, set F1 to `unknown` and explain in `caveats`. |
 | `place`, `type`, `engagement_type`, `business_impact` | Short factual text: what is offered (pilot, funding, market access, award) and the commercial route. |

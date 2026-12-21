@@ -6,6 +6,8 @@ venture-client programmes, government initiatives, testbeds, sandboxes and landi
 It does **not** surface tenders, procurement notices, RFPs or government "I&T wishes" (D14): those
 are bids for supply contracts, not programmes, and the engine drops them as Tier 3 `TENDER` and
 removes any that an earlier run had tracked (patterns in `config/exclusions.json`).
+It also reads the team's task sheet *Events Task Assigned* (read-only, D15) and skips every
+opening the team has already applied for (Status `Done`), removing such rows from the tracker.
 
 - Runs entirely in **Claude Code on the web** (cloud). Nobody's computer needs to be on.
 - Runs **automatically every Monday and Thursday at 09:00 IST**, and **manually** by any
@@ -95,7 +97,8 @@ file and attaches the tracker as `.xlsx`.
 `[viAct Program Scout] Thu, 17 Dec 2026 — N Opportunities Found (T1: x, T2: y)`. It contains:
 - ⚡ ACT NOW (under 14 days);
 - the new opportunities in the four-column table (also tab-separated in the plain-text part);
-- deadline updates for tracked items, and rows removed from the tracker as tenders (D14);
+- deadline updates for tracked items, rows removed from the tracker (tenders D14, already applied D15)
+  and candidates skipped because the team already applied (D15);
 - verification caveats;
 - opening-soon programmes;
 - Tier 3 one-liners;

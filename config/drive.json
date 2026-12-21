@@ -1,5 +1,5 @@
 {
-  "_comment": "Drive locations used by Production Scout Mode. These IDs are not secrets: access is controlled by Google Drive sharing (only marketing@viact.ai can edit). tracker_sheet_id is the ONE Google Sheet the agent may write (full rewrite of the Opportunities tab each run); the hook .claude/hooks/guard_sheets_write.py blocks every other Sheets write.",
+  "_comment": "Drive locations used by Production Scout Mode. These IDs are not secrets: access is controlled by Google Drive sharing (only marketing@viact.ai can edit). tracker_sheet_id is the ONE Google Sheet the agent may write (full rewrite of the Opportunities tab each run); the hook .claude/hooks/guard_sheets_write.py blocks every other Sheets write. applied_sheet_id is the team's task sheet 'Events Task Assigned' (D15), read-only: only columns A:F are read (name, URL, relevance, assignee, deadline, status), never the Remarks column.",
   "master_sheet_id": "1ww7CeAhKTbvSlC0RiW7iSGeJdS4YDVLnvdGTOo5MPw8",
   "scout_folder_id": "1mpw-1i6PbB-lf7nOgfrvygGsFUOlVZ6i",
   "state_folder_id": "1OkUVcMvp_GJ1Bh_7VxrIy1feUEYcLnfv",
@@ -10,5 +10,8 @@
   "lock_ttl_hours": 3,
   "tracker_sheet_id": "14WfYn5KfpPmwYPSX9vGl4BvpnjR3dgn4biFnbg6pZDA",
   "tracker_sheet_tab": "Opportunities",
-  "tracker_sheet_url": "https://docs.google.com/spreadsheets/d/14WfYn5KfpPmwYPSX9vGl4BvpnjR3dgn4biFnbg6pZDA/edit"
+  "tracker_sheet_url": "https://docs.google.com/spreadsheets/d/14WfYn5KfpPmwYPSX9vGl4BvpnjR3dgn4biFnbg6pZDA/edit",
+  "applied_sheet_id": "13D8knMNlG_NUv7Dw2vMDB3Wy5qwTLKhD9UqCA4KTzCA",
+  "applied_sheet_range": "'Programs - accelerator, award, competition, cohorts, GTM program, expansion programs'!A1:F1000",
+  "applied_sheet_url": "https://docs.google.com/spreadsheets/d/13D8knMNlG_NUv7Dw2vMDB3Wy5qwTLKhD9UqCA4KTzCA/edit"
 }

@@ -36,7 +36,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from scout_engine import digest, locks, master, state as st  # noqa: E402
+from scout_engine import applied as ap, digest, locks, master, state as st  # noqa: E402
 from scout_engine.common import (CONFIG, RECORDS_TITLE, TRACKER_TITLE, XLSX_MIME, file_ref,  # noqa: E402
                                  now_utc, read_json, today_ist, url_norm, write_json)
 from scout_engine.model import RunInvalid, validate_run  # noqa: E402
@@ -68,6 +68,25 @@ def _apply_master(state: dict, ctx_path: str | None) -> dict | None:
         "rules": [{k: r.get(k, "") for k in ("name", "category", "remark", "url")} for r in ctx["rules"]],
     }
     return ctx
+
+
+def _load_applied(path: str | None) -> dict | None:
+    if not path:
+        return None
+    ctx = read_json(path)
+    if "rows" not in ctx or "sha256" not in ctx:
+        raise Refused(f"{path} is not an applied-sheet context (run `applied-extract` on the Sheets values first).")
+    return ctx
+
+
+def cmd_applied_extract(a):
+    """Sanitise the team task sheet (D15) from a saved Google Sheets get_values result."""
+    data = read_json(a.values)
+    values = data["values"] if isinstance(data, dict) else data
+    ctx = ap.extract(values, today_ist().isoformat(), source=CONFIG.get("applied_sheet_id", ""))
+    write_json(a.out, ctx)
+    print(json.dumps({"rows": len(ctx["rows"]), "applied": ctx["applied_count"], "sha256": ctx["sha256"],
+                      "out": a.out}, indent=2))
 
 
 def _write_outputs(out: Path, merged: dict, state: dict, digest_keys, carried, preview: bool) -> dict:
@@ -212,10 +231,15 @@ def cmd_history_summary(a):
                                                       "reason", "last_run")}
                               for r in state["rejections"].values()],
         "blocked_sources": state["learning"]["blocked_sources"],
+        "applied": [{k: r.get(k) for k in ("row", "name", "url", "status", "applied", "deadline", "assigned")}
+                    for r in (_load_applied(a.applied) or {"rows": []})["rows"]],
+        "applied_note": "D15: rows with applied=true were applied for by the team. Report them only as an "
+                        "evidenced later opening (fill new_cycle_evidence); otherwise they are Tier 3 APPLIED.",
     }
     write_json(a.out, summary)
     print(f"History: {len(summary['tracked'])} tracked, {len(summary['upcoming'])} upcoming, "
-          f"{len(summary['recent_rejections'])} past rejections -> {a.out}")
+          f"{len(summary['recent_rejections'])} past rejections, {sum(r['applied'] for r in summary['applied'])} "
+          f"applied-for on the team sheet -> {a.out}")
 
 
 def cmd_status(a):
@@ -236,7 +260,7 @@ def cmd_preview(a):
     run = validate_run(read_json(a.run))
     state = _load_state(a.state)            # a downloaded copy; never uploaded in Research Mode
     _apply_master(state, a.master_context)
-    merged = st.merge_run(run, state)
+    merged = st.merge_run(run, state, _load_applied(a.applied))
     keys = merged["record"]["new_keys"]
     out = Path(a.out)
     info = _write_outputs(out, merged, state, keys, [], preview=True)
@@ -249,7 +273,8 @@ def cmd_preview(a):
     c = merged["record"]["counts"]
     print(f"PREVIEW ONLY — nothing uploaded or sent.\nSubject: {info['subject']}\n"
           f"New Tier 1: {c['tier1']} · New Tier 2: {c['tier2']} · Tier 3: {c['tier3']} · "
-          f"already tracked: {c['already_tracked']}\nOutputs: {out}")
+          f"already tracked: {c['already_tracked']} · already applied: {c.get('applied', 0)} · "
+          f"removed from tracker: {c.get('retracted', 0)}\nOutputs: {out}")
 
 
 def cmd_latest_state(a):
@@ -312,7 +337,7 @@ def cmd_prepare(a):
     if prior:   # same-day retry after an email failure: start from the pre-failure entries
         state["runs"].pop(run["run_id"])
     _apply_master(state, a.master_context)
-    merged = st.merge_run(run, state)
+    merged = st.merge_run(run, state, _load_applied(a.applied))
     new_keys = merged["record"]["new_keys"]
     carried = st.undelivered_keys(state, new_keys)
     digest_keys = new_keys + carried
@@ -415,11 +440,13 @@ def main(argv=None):
     s = sub.add_parser("split-batches"); s.add_argument("--run-dir", required=True)
     s.add_argument("--size", type=int, default=75); s.set_defaults(fn=cmd_split_batches)
     s = sub.add_parser("merge-verified"); s.add_argument("--run-dir", required=True); s.set_defaults(fn=cmd_merge_verified)
-    s = sub.add_parser("history-summary"); s.add_argument("--state"); s.add_argument("--out", required=True)
+    s = sub.add_parser("applied-extract"); s.add_argument("values"); s.add_argument("--out", required=True)
+    s.set_defaults(fn=cmd_applied_extract)
+    s = sub.add_parser("history-summary"); s.add_argument("--state"); s.add_argument("--applied"); s.add_argument("--out", required=True)
     s.set_defaults(fn=cmd_history_summary)
     s = sub.add_parser("status"); s.add_argument("--state", required=True); s.set_defaults(fn=cmd_status)
     s = sub.add_parser("preview"); s.add_argument("run"); s.add_argument("--out", required=True)
-    s.add_argument("--state"); s.add_argument("--master-context"); s.set_defaults(fn=cmd_preview)
+    s.add_argument("--state"); s.add_argument("--master-context"); s.add_argument("--applied"); s.set_defaults(fn=cmd_preview)
     s = sub.add_parser("latest-state"); s.add_argument("--listing", required=True); s.set_defaults(fn=cmd_latest_state)
     s = sub.add_parser("lock-decide"); s.add_argument("--listing", required=True); s.add_argument("--own-title")
     s.set_defaults(fn=cmd_lock_decide)
@@ -429,6 +456,7 @@ def main(argv=None):
     s.add_argument("--out", required=True); s.set_defaults(fn=cmd_reconcile)
     s = sub.add_parser("prepare"); s.add_argument("run"); s.add_argument("--out", required=True)
     s.add_argument("--state"); s.add_argument("--fresh", action="store_true"); s.add_argument("--master-context")
+    s.add_argument("--applied")
     s.set_defaults(fn=cmd_prepare)
     s = sub.add_parser("render-email"); s.add_argument("run"); s.add_argument("--out", required=True)
     s.set_defaults(fn=cmd_render_email)

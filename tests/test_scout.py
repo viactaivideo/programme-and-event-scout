@@ -568,3 +568,100 @@ class Tenders(unittest.TestCase):
         self.assertIn("Removed from the tracker", html)
         self.assertIn("REMOVED FROM THE TRACKER", text)
         self.assertIn("W-0007", html)
+
+
+class TeamSheet(unittest.TestCase):
+    """D15: openings the team already applied for (task sheet, Status Done) are never shortlisted."""
+    VALUES = [["Name", "Events URL", "Relevence", "Assigned", "Deadline", "Status", "Remarks"],
+              ["Example Pilot Alpha", "https://www.example.com/pilot?utm_source=x", "9/10", "BS", "Rolling", "Done", "login: secret"],
+              ["Old Award 2026", "https://awards.example.org/2026/enter", "", "Dorothy", "30 November 2026", "Done"],
+              ["Pending Thing", "https://pending.example.net/apply", "", "", "15 January 2027"],
+              ["Ended Thing", "https://ended.example.net/", "", "", "", "End"]]
+
+    def ctx(self):
+        from scout_engine import applied
+        return applied.extract(self.VALUES, "2026-12-21", "test")
+
+    def test_extract_is_sanitised(self):
+        ctx = self.ctx()
+        self.assertEqual(len(ctx["rows"]), 4)
+        self.assertEqual(ctx["applied_count"], 2)
+        self.assertNotIn("secret", json.dumps(ctx))
+        self.assertEqual(ctx["rows"][0]["url_key"], "https://example.com/pilot")
+
+    def test_matching_rules(self):
+        from scout_engine import applied
+        ctx = self.ctx()
+        self.assertEqual(applied.match(cand(url="https://example.com/pilot/"), ctx)["name"], "Example Pilot Alpha")
+        # A distinctive name (3+ tokens) contained in the other matches; two generic tokens do not.
+        self.assertEqual(applied.match(cand(name="Example Pilot Alpha 2027 edition", url="https://other.com/x"), ctx)["name"], "Example Pilot Alpha")
+        self.assertIsNone(applied.match(cand(name="Unrelated Cohort", url="https://elsewhere.com/a"), ctx))
+        self.assertIsNone(applied.match(cand(name="Pending 2027", url="https://elsewhere.com/b"), ctx))
+        self.assertIsNone(applied.match(cand(name="Different Thing", url="https://example.com/other-page"), ctx))
+        self.assertEqual(applied.parse_deadline("29th Jan 2027"), dt.date(2027, 1, 29))
+        self.assertEqual(applied.parse_deadline("January 8, 2027"), dt.date(2027, 1, 8))
+        self.assertEqual(applied.parse_deadline("31/12/2026"), dt.date(2026, 12, 31))
+        self.assertIsNone(applied.parse_deadline("Rolling"))
+        self.assertIsNone(applied.parse_deadline("March 2027"))
+
+    def test_applied_candidate_is_tier3_and_not_tracked(self):
+        s = st.new_state()
+        same = cand(name="Example Pilot Alpha", url="https://example.com/pilot")
+        pending = cand(name="Pending Thing", programme_key="pending thing", url="https://pending.example.net/apply")
+        merged = st.merge_run(run(same, pending, run_id="2026-12-24"), s, applied=self.ctx())
+        by = {c["name"]: c for c in merged["classified"]}
+        self.assertEqual((by["Example Pilot Alpha"]["tier"], by["Example Pilot Alpha"]["reason_code"]), (3, "APPLIED"))
+        self.assertEqual(by["Pending Thing"]["tier"], 1)
+        self.assertIn("Team task sheet row 4", by["Pending Thing"]["caveats"])
+        self.assertEqual([e["name"] for e in st.tracker_entries(s)], ["Pending Thing"])
+        self.assertEqual(merged["record"]["counts"]["applied"], 1)
+        self.assertEqual(s["learning"]["applied_sheet"]["applied_count"], 2)
+        subject, text, html = digest.render(merged, s, merged["record"]["new_keys"], [], preview=True)
+        self.assertIn("already applied for", html)
+        self.assertIn("SKIPPED — ALREADY APPLIED FOR", text)
+
+    def test_later_opening_after_passed_deadline_is_new(self):
+        s = st.new_state()
+        later = cand(name="Old Award 2027", programme_key="old award", edition="2027",
+                     url="https://awards.example.org/2027/enter",
+                     new_cycle_evidence="2027 entry form live, closes 2027-03-01")
+        rolling_again = cand(name="Example Pilot Alpha", url="https://example.com/pilot",
+                             new_cycle_evidence="form still live")      # rolling row: same opening
+        merged = st.merge_run(run(later, rolling_again, run_id="2026-12-24"), s, applied=self.ctx())
+        by = {c["name"]: c for c in merged["classified"]}
+        self.assertEqual(by["Old Award 2027"]["tier"], 1)
+        self.assertEqual(by["Example Pilot Alpha"]["reason_code"], "APPLIED")
+
+    def test_tracked_row_applied_later_is_removed(self):
+        s = st.new_state()
+        st.merge_run(run(cand(name="Example Pilot Alpha", url="https://example.com/pilot"), run_id="2026-12-21"), s)
+        self.assertEqual(len(s["entries"]), 1)
+        merged = st.merge_run(run(cand(name="Other", programme_key="other", url="https://o.example/x"),
+                                  run_id="2026-12-24"), s, applied=self.ctx())
+        self.assertEqual(len(merged["record"]["retracted_keys"]), 1)
+        self.assertEqual([e["name"] for e in st.tracker_entries(s)], ["Other"])
+        key = merged["record"]["retracted_keys"][0]
+        self.assertEqual(s["rejections"][key]["reason_code"], "APPLIED")
+
+    def test_cli_applied_extract_and_history(self):
+        with tempfile.TemporaryDirectory() as d:
+            vals = Path(d) / "values.json"
+            vals.write_text(json.dumps({"values": self.VALUES}), encoding="utf-8")
+            code, out, _ = quiet(scout.main, ["applied-extract", str(vals), "--out", f"{d}/ctx.json"])
+            self.assertEqual(code, 0, out)
+            code, out, _ = quiet(scout.main, ["history-summary", "--applied", f"{d}/ctx.json", "--out", f"{d}/h.json"])
+            self.assertEqual(code, 0, out)
+            h = read_json(f"{d}/h.json")
+            self.assertEqual(sum(r["applied"] for r in h["applied"]), 2)
+            self.assertNotIn("secret", json.dumps(h))
+
+    def test_sheets_guard_allows_reading_the_team_sheet(self):
+        import subprocess
+        hook = Path(scout.__file__).resolve().parents[1] / ".claude" / "hooks" / "guard_sheets_write.py"
+        call = {"tool_name": "mcp__Google_Sheets__get_values",
+                "tool_input": {"spreadsheetId": CONFIG["applied_sheet_id"], "range": CONFIG["applied_sheet_range"]}}
+        self.assertEqual(subprocess.run([sys.executable, str(hook)], input=json.dumps(call), text=True,
+                                        capture_output=True).returncode, 0)
+        call["tool_name"] = "mcp__Google_Sheets__update_values"
+        self.assertEqual(subprocess.run([sys.executable, str(hook)], input=json.dumps(call), text=True,
+                                        capture_output=True).returncode, 2)

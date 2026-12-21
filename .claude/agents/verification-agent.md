@@ -13,7 +13,8 @@ Intelligence Agent.
 `Opportunity_Scout_Reference.md` (Steps 2 and 4 in full), `knowledge-base/eligibility-and-scoring.md`,
 `reference-programmes.md`, `company-profile.md`, `team-decisions.md`, `candidate-contract.md` and
 `tools-and-cloud.md`. Then read every `RUN/channels/*.json` (or the batch the orchestrator assigned
-you), `RUN/history.json` and `RUN/master-context.json` (`rules`, `previously_applied`).
+you), `RUN/history.json` (`tracked`, and `applied`: the team task sheet rows, D15) and
+`RUN/master-context.json` (`rules`, `previously_applied`).
 
 ## Method
 1. **Consolidate.** Merge sightings of the same programme and edition across channels: union the
@@ -29,6 +30,10 @@ you), `RUN/history.json` and `RUN/master-context.json` (`rules`, `previously_app
    to the same pattern). F4: ANY fee at any stage fails. A fee you could not verify is `unknown` with
    a caveat. F7 per D1: `fail` only if it duplicates an entry in `history.json` without
    new-cycle evidence. Otherwise `pass`. The engine re-checks.
+   **D15 already applied:** if `history.json` `applied` lists the same programme with `applied: true`,
+   the team has applied for that opening. Keep the candidate, note it in `caveats`, and fill
+   `new_cycle_evidence` only if this is a later edition whose predecessor's dated deadline has passed.
+   The engine classifies the rest Tier 3 APPLIED.
    **D14 tenders:** a tender, procurement or contract notice, RFP/RFQ/RFI, invitation to bid, supplier
    or vendor registration, or a government department "I&T wish" (EMSD E&M InnoPortal wish list items)
    is `kind: tender`, never `opportunity`, whatever its filters and score. Accelerators, cohorts, awards,
