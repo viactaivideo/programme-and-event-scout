@@ -99,6 +99,7 @@ def render(merged: dict, state: dict, digest_keys: list[str], carried_keys: list
     new_rows = [email_row(e) for e in entries]
     urgent = [e for e in entries if (d := days_left(e, run_day)) is not None and 0 <= d < 14]
     updated = [state["entries"][k] for k in record["updated_keys"]]
+    retracted = [state["rejections"][k] for k in record.get("retracted_keys", []) if k in state["rejections"]]
     caveats = [e for e in entries if e["tier"] == 2 and e.get("caveats")]
     tier3_all = [c for c in classified if c["tier"] == 3 and c["reason_code"] != "DUPLICATE"]
     t3_codes: dict[str, int] = {}
@@ -158,6 +159,9 @@ def render(merged: dict, state: dict, digest_keys: list[str], carried_keys: list
                  f"confirmed as delivered.</i></p>")
     h.append(f'<h2 style="{CSS["h2"]}">Deadline updates for opportunities already in the tracker</h2>')
     h.append(_ul([f"{escape(e['name'])} — now {escape(e['deadline'])} ({_a(e['url'], 'link')})" for e in updated]))
+    if retracted:
+        h.append(f'<h2 style="{CSS["h2"]}">Removed from the tracker (tenders / procurement, D14)</h2>')
+        h.append(_ul([f"{escape(e['name'])} — {escape(e['reason'])} ({_a(e['url'], 'link')})" for e in retracted]))
     h.append(f'<h2 style="{CSS["h2"]}">⚠ Verification caveats (Tier 2 — confirm on site)</h2>')
     h.append(_ul([f"<b>{escape(e['name'])}</b>: {escape(shorten(clean_caveats(e['caveats']), EMAIL_CAVEAT_CHARS))}"
                   for e in caveats]))
@@ -206,6 +210,8 @@ def render(merged: dict, state: dict, digest_keys: list[str], carried_keys: list
         t.append("None.")
     t += ["", "NEW OPPORTUNITIES (tab-separated, paste-ready)", _tsv(new_rows), "",
           "DEADLINE UPDATES"] + ([f"- {e['name']} — {e['deadline']}" for e in updated] or ["None."])
+    if retracted:
+        t += ["", "REMOVED FROM THE TRACKER (tenders / procurement, D14)"] + [f"- {e['name']} — {e['url']}" for e in retracted]
     t += ["", "VERIFICATION CAVEATS"] + ([f"- {e['name']}: {shorten(clean_caveats(e['caveats']), EMAIL_CAVEAT_CHARS)}"
                                          for e in caveats] or ["None."])
     t += ["", "OPENING SOON / UPCOMING"] + ([f"- {u['name']} ({u['owner']}) — {u['expected_opening']} — {shorten(u['basis'], EMAIL_CAVEAT_CHARS)}"

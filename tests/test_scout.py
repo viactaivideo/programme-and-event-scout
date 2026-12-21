@@ -524,3 +524,47 @@ class Repository(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Tenders(unittest.TestCase):
+    """D14: tenders, procurement notices and government I&T wishes are never opportunities."""
+
+    def test_tender_patterns_classify_tier3(self):
+        wish = cand(name="EMSD E&M InnoPortal I&T Wish W-0629: Intelligent Drone Inspection System for Lift",
+                    type="Government I&T Wish (solution call)", programme_key="emsd innoportal w-0629")
+        c = model.classify(wish)
+        self.assertEqual((c["tier"], c["reason_code"]), (3, "TENDER"))
+        self.assertIn("D14", c["reason"])
+        self.assertEqual(model.classify(cand(type="Public tender for CCTV analytics"))["reason_code"], "TENDER")
+        self.assertEqual(model.classify(cand(name="RFP: AI video analytics"))["reason_code"], "TENDER")
+        self.assertEqual(model.classify(cand(kind="tender"))["reason_code"], "TENDER")
+        # Programmes that select startups stay in scope, even when they mention procurement.
+        for name in ("Tokyo Startup Business Proposal Programme (trial procurement)",
+                     "Fukuoka City Startup Public Procurement Support", "Aeroporti di Roma Physical AI Challenge",
+                     "SparkLabs KSU Cohort 2", "Construction Innovation Awards 2027", "Call for proposals"):
+            self.assertEqual(model.classify(cand(name=name))["tier"], 1, name)
+
+    def test_tender_kind_validates(self):
+        model.validate_run(run(cand(kind="tender", type="Tender notice")))
+
+    def test_tracked_tender_is_removed_on_next_run(self):
+        s = st.new_state()
+        wish = cand(name="Departmental solution request", programme_key="dept wish 7", url="https://example.com/w7")
+        st.merge_run(run(wish, run_id="2026-12-21"), s)       # tracked under the old rules
+        self.assertEqual(len(s["entries"]), 1)
+        key = next(iter(s["entries"]))
+        s["entries"][key]["name"] = "Departmental I&T Wish W-0007: solution request"   # rule applies later
+        s["entries"][key]["delivered"] = False
+        merged = st.merge_run(run(cand(), run_id="2026-12-24"), s)
+        self.assertEqual(merged["record"]["retracted_keys"], [key])
+        self.assertEqual(merged["record"]["counts"]["retracted"], 1)
+        self.assertNotIn(key, s["entries"])
+        self.assertEqual(s["rejections"][key]["reason_code"], "TENDER")
+        self.assertNotIn(key, st.undelivered_keys(s, []))     # not carried into the digest as "new"
+        values = tracker_values(st.tracker_entries(s), "2026-12-24")
+        self.assertFalse(any("I&T Wish" in r[0] for r in values))
+        new_keys = merged["record"]["new_keys"]
+        subject, text, html = digest.render(merged, s, new_keys, [], preview=True)
+        self.assertIn("Removed from the tracker", html)
+        self.assertIn("REMOVED FROM THE TRACKER", text)
+        self.assertIn("W-0007", html)

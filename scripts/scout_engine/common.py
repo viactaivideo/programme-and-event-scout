@@ -29,10 +29,29 @@ REFERENCE_HEADERS = [
 ]
 FILTER_REASON = {"F1": "NOT-OPEN", "F2": "EARLY-STAGE", "F3": "THEME", "F4": "FEE",
                  "F5": "TRAVEL", "F6": "ENTITY", "F7": "DUPLICATE"}
+# D14: tenders, procurement notices and government "I&T wishes" are not opportunities.
+EXCLUSIONS = json.loads((ROOT / "config" / "exclusions.json").read_text(encoding="utf-8"))
+TENDER_PATTERNS = [re.compile(x, re.IGNORECASE) for x in EXCLUSIONS["tender_patterns"]]
+RETRACT_KEYS = list(EXCLUSIONS.get("retract_programme_keys", []))
+TENDER = "TENDER"
 ROLLING = "Rolling applications"
 UNCONFIRMED = "Deadline not confirmed"
 CHANNELS = [f"C{i}" for i in range(1, 7)]
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def tender_match(c: dict) -> str:
+    """Return the matched tender/procurement pattern for a candidate or tracker entry, else ''."""
+    if c.get("kind") == "tender":
+        return "kind = tender"
+    if norm(c.get("programme_key", "")) in {norm(k) for k in RETRACT_KEYS}:
+        return "listed in config/exclusions.json retract_programme_keys"
+    text = " | ".join(str(c.get(f, "")) for f in ("name", "type", "engagement_type"))
+    for rx in TENDER_PATTERNS:
+        m = rx.search(text)
+        if m:
+            return m.group(0)
+    return ""
 
 
 def today_ist() -> dt.date:

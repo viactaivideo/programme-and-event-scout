@@ -20,6 +20,7 @@ dropped.
 |---|---|---|
 | Started by | Any authorised teammate | The scheduled task (Mon & Thu 09:00 IST), or the administrator in an attended test |
 | Requires | nothing | The prompt says "Production Scout Mode" **and** `echo $SCOUT_PRODUCTION_ENABLED` prints `true` |
+| Looks for | accelerators, cohorts, awards, competitions, open-innovation and pilot challenges, venture-client programmes, testbeds, sandboxes, landing pads that are open now or opening within 60 days. Never tenders, procurement notices, RFPs or government "I&T wishes" (D14: `kind: tender`, Tier 3 TENDER). | same |
 | Writes | `scratch/` only | Drive folder *viAct Opportunity Scout*: state, tracker Google Sheet, records, lock. One email. |
 
 If production is requested but the variable is not `true`, stop and say so. Do not fall back to

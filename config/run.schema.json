@@ -105,9 +105,10 @@
             "enum": [
               "opportunity",
               "news",
-              "event"
+              "event",
+              "tender"
             ],
-            "description": "news = article/announcement without a live call (Tier 3 NEWS)."
+            "description": "news = article/announcement without a live call (Tier 3 NEWS); tender = tender, procurement notice, RFP/RFQ or government I&T wish (Tier 3 TENDER, D14)."
           },
           "url": {
             "type": "string",

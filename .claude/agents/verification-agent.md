@@ -29,6 +29,11 @@ you), `RUN/history.json` and `RUN/master-context.json` (`rules`, `previously_app
    to the same pattern). F4: ANY fee at any stage fails. A fee you could not verify is `unknown` with
    a caveat. F7 per D1: `fail` only if it duplicates an entry in `history.json` without
    new-cycle evidence. Otherwise `pass`. The engine re-checks.
+   **D14 tenders:** a tender, procurement or contract notice, RFP/RFQ/RFI, invitation to bid, supplier
+   or vendor registration, or a government department "I&T wish" (EMSD E&M InnoPortal wish list items)
+   is `kind: tender`, never `opportunity`, whatever its filters and score. Accelerators, cohorts, awards,
+   competitions, open-innovation and pilot challenges, venture-client and startup trial-procurement
+   programmes stay `opportunity`.
 4. **Score** with only the allowed component values. Fill `lookalike` (weight the RECENT WINS),
    `relevance` (2–3 specific sentences: the programme's problem, the matching viAct module, and the
    commercial route) and `caveats` (exactly what to confirm). Note in `business_impact` when viAct

@@ -30,6 +30,8 @@ and `knowledge-base/tools-and-cloud.md`.
    must appear in coverage.
 3. For every live call, follow it to the official challenge page and form.
 4. Record always-open pilot portals under `portals`.
+5. On HK EMSD E&M InnoPortal, read the competitions, challenges and programme calls as opportunities;
+   the I&T Wish List items (W-xxxx solution requests from government departments) are `kind: tender` (D14).
 
 ## Rules
 - **Maximum recall within your slice.** Work through every listed source, owner or query. Do not
@@ -37,6 +39,10 @@ and `knowledge-base/tools-and-cloud.md`.
   `not-worked`) with the item count and the specific blocker.
 - **Return every candidate you saw**, including closed, news, fee-charging and doubtful ones, with
   `filters` set from the evidence. The verifier and the engine decide tiers.
+- **Tenders are not opportunities (D14).** A tender, procurement or contract notice, RFP/RFQ/RFI,
+  invitation to bid, supplier or vendor registration, or a government department "I&T wish" (for example
+  an EMSD E&M InnoPortal wish-list item) is reported with `kind: tender`, never `opportunity`. Programmes
+  that select startups for a cohort, award, challenge, pilot or trial adoption remain `opportunity`.
 - **Use the official page or form of the current edition** for deadline, eligibility and fees.
   Never carry details over from an older edition. Unknown means `unknown` or
   `Deadline not confirmed`, plus a precise caveat.

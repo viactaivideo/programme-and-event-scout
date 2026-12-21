@@ -3,6 +3,9 @@
 A shared Claude Code agent that finds global business development opportunities for viAct:
 accelerators, awards, competitions, corporate pilot and open-innovation challenges,
 venture-client programmes, government initiatives, testbeds, sandboxes and landing pads.
+It does **not** surface tenders, procurement notices, RFPs or government "I&T wishes" (D14): those
+are bids for supply contracts, not programmes, and the engine drops them as Tier 3 `TENDER` and
+removes any that an earlier run had tracked (patterns in `config/exclusions.json`).
 
 - Runs entirely in **Claude Code on the web** (cloud). Nobody's computer needs to be on.
 - Runs **automatically every Monday and Thursday at 09:00 IST**, and **manually** by any
@@ -92,7 +95,7 @@ file and attaches the tracker as `.xlsx`.
 `[viAct Program Scout] Thu, 17 Dec 2026 — N Opportunities Found (T1: x, T2: y)`. It contains:
 - ⚡ ACT NOW (under 14 days);
 - the new opportunities in the four-column table (also tab-separated in the plain-text part);
-- deadline updates for tracked items;
+- deadline updates for tracked items, and rows removed from the tracker as tenders (D14);
 - verification caveats;
 - opening-soon programmes;
 - Tier 3 one-liners;

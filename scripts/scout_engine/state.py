@@ -8,7 +8,7 @@ from __future__ import annotations
 import copy
 import datetime as dt
 
-from .common import ROLLING, UNCONFIRMED, is_iso_date, norm, now_utc, url_norm
+from .common import ROLLING, TENDER, UNCONFIRMED, is_iso_date, norm, now_utc, tender_match, url_norm
 from .model import classify, rank_key
 
 SCHEMA_VERSION = 2
@@ -121,6 +121,7 @@ def merge_run(run: dict, state: dict) -> dict:
     classified = _dedupe_within_run([classify(c) for c in run["candidates"]])
     shared = shared_urls(run["candidates"])
     new_keys, updated_keys, tracked = [], [], []
+    retracted_keys = _retract_tenders(state, run_id)
 
     for c in classified:
         if c["tier"] == 3:
@@ -186,16 +187,38 @@ def merge_run(run: dict, state: dict) -> dict:
                    "tier1": sum(1 for k in new_keys if state["entries"][k]["tier"] == 1),
                    "tier2": sum(1 for k in new_keys if state["entries"][k]["tier"] == 2),
                    "tier3": tiers.count(3) - len(tracked), "already_tracked": len(tracked),
-                   "updated": len(updated_keys)},
+                   "updated": len(updated_keys), "retracted": len(retracted_keys)},
         "coverage": {s: sum(1 for r in run["coverage"] if r["status"] == s)
                      for s in ("checked", "partial", "inaccessible", "not-worked")},
-        "new_keys": new_keys, "updated_keys": updated_keys,
+        "new_keys": new_keys, "updated_keys": updated_keys, "retracted_keys": retracted_keys,
     }
     state["runs"][run_id] = record
     # Full coverage detail of the latest run only (older runs keep their counts in `runs`).
     state["coverage_latest"] = {"run_id": run_id, "rows": copy.deepcopy(run["coverage"]),
                                 "limitations": list(dict.fromkeys(run["limitations"]))}
     return {"record": record, "classified": classified, "run": run}
+
+
+def _retract_tenders(state: dict, run_id: str) -> list[str]:
+    """D14: move tracker rows that are tenders/procurement (by the current exclusion rules) to rejections.
+
+    Runs on every merge, so a rule added after an entry was published removes it from the tracker
+    at the next run; the full Sheet rewrite then drops the row and the digest reports the removal.
+    """
+    retracted = []
+    for key in list(state["entries"]):
+        entry = state["entries"][key]
+        hit = tender_match(entry)
+        if not hit:
+            continue
+        rejected = state["entries"].pop(key)
+        rejected.update(tier=3, reason_code=TENDER, retracted_run=run_id, last_run=run_id,
+                        reason=f"Removed from the tracker: tender/procurement, not a programme (D14; matched '{hit}').")
+        for field in ("delivered", "delivered_run", "last_seen_run", "updated_run"):
+            rejected.pop(field, None)
+        state["rejections"][key] = rejected
+        retracted.append(key)
+    return retracted
 
 
 def _upcoming(state, name, owner, expected, url, basis, run_id):

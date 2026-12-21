@@ -1,0 +1,20 @@
+{
+  "_comment": "Team decision D14: tenders and procurement notices are not opportunities. The engine marks any candidate whose name, type or engagement_type matches a pattern (case-insensitive regex) as Tier 3 TENDER, and on every run removes matching rows that an earlier run put in the tracker (they move to Rejections and the digest lists them under 'Removed from the tracker'). Patterns are deliberately narrow: an open-innovation challenge, award, cohort, accelerator, venture-client or startup trial-procurement programme (Tokyo, Fukuoka, Aichi style) must never match. 'procurement' alone is therefore NOT a pattern.",
+  "tender_patterns": [
+    "\\btenders?\\b",
+    "\\btender(ing)? (notice|exercise|document)s?\\b",
+    "\\bprocurement (notice|contract|exercise|tender)s?\\b",
+    "\\be-?procurement\\b",
+    "\\bRF[PQI]s?\\b",
+    "request for (proposals?|quotations?|tenders?|information|bids?)",
+    "\\binvitation to (tender|bid|quote)\\b",
+    "\\bI&T wish(es| list)?\\b",
+    "\\bW-\\d{4}\\b",
+    "\\bsupplier (registration|prequalification|pre-qualification)\\b",
+    "\\bvendor (registration|empanelment)\\b",
+    "\\bpublic contracts? (notice|award)s?\\b",
+    "\\bcontract notice\\b",
+    "\\bbid (submission|invitation)s?\\b"
+  ],
+  "retract_programme_keys": []
+}

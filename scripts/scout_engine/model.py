@@ -6,8 +6,8 @@ import re
 
 from jsonschema import Draft202012Validator
 
-from .common import (CHANNELS, FILTER_REASON, ROLLING, ROOT, UNCONFIRMED, is_iso_date, read_json,
-                     url_norm)
+from .common import (CHANNELS, FILTER_REASON, ROLLING, ROOT, TENDER, UNCONFIRMED, is_iso_date, read_json,
+                     tender_match, url_norm)
 
 SCHEMA = read_json(ROOT / "config" / "run.schema.json")
 # Details whose single uncertainty still allows Tier 2 ("deadline, eligibility or fee").
@@ -62,6 +62,8 @@ def classify(c: dict) -> dict:
     Tier 3 codes beyond the reference list, used only where the reference leaves a gap:
       LOW-SCORE  - passes every filter but scores below 50 (reference defines tiers only from 50).
       UNVERIFIED - more than one material detail unverified, or an unverifiable non-Tier-2 filter.
+      TENDER     - a tender, procurement notice, RFP/RFQ or government "I&T wish" (D14): viAct does not
+                   bid for supply contracts through this agent, whatever the filters say.
     """
     c = dict(c)
     c["score"] = score(c)
@@ -69,7 +71,12 @@ def classify(c: dict) -> dict:
     unknown = {k for k, v in c["filters"].items() if v == "unknown"}
     uncertainties = len(unknown) + int(c["deadline"] == UNCONFIRMED)
     c["reason_code"] = ""
-    if c["kind"] == "news":
+    hit = tender_match(c)
+    if hit:
+        c["tier"], c["reason_code"] = 3, TENDER
+        c["reason"] = (f"Tender/procurement, not a programme (D14; matched '{hit}'). "
+                       + (c.get("reason") or "")).strip()
+    elif c["kind"] == "news":
         c["tier"], c["reason_code"] = 3, "NEWS"
     elif fails:
         c["tier"], c["reason_code"] = 3, ", ".join(fails)
