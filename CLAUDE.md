@@ -19,7 +19,9 @@ challenges, venture-client programmes, government initiatives, testbeds, sandbox
 ## Never
 
 - **Never modify the master sheet "viAct BD Intelligence"** (`1ww7CeAhKTbvSlC0RiW7iSGeJdS4YDVLnvdGTOo5MPw8`).
-  Read it only by exporting it with the Drive connector. Never call a Google Sheets write tool.
+  Read it only by exporting it with the Drive connector. The only Google Sheets write the agent may
+  make is `update_values` on the tracker sheet named by `tracker_sheet_id` in `config/drive.json`;
+  the hook `.claude/hooks/guard_sheets_write.py` blocks every other Sheets write.
 - **Never apply for, register for or subscribe to anything.** Never submit or fill a form, log in
   to a third-party site, or reply to or forward an email. The only outbound message allowed is the
   production digest to marketing@viact.ai.

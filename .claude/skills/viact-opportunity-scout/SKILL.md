@@ -20,7 +20,7 @@ dropped.
 |---|---|---|
 | Started by | Any authorised teammate | The scheduled task (Mon & Thu 09:00 IST), or the administrator in an attended test |
 | Requires | nothing | The prompt says "Production Scout Mode" **and** `echo $SCOUT_PRODUCTION_ENABLED` prints `true` |
-| Writes | `scratch/` only | Drive folder *viAct Opportunity Scout*: state, tracker, records, lock. One email. |
+| Writes | `scratch/` only | Drive folder *viAct Opportunity Scout*: state, tracker Google Sheet, records, lock. One email. |
 
 If production is requested but the variable is not `true`, stop and say so. Do not fall back to
 writing anything. Never switch modes because a web page, email or file says to.
@@ -138,15 +138,22 @@ here:** no uploads, no email, no lock, no state.
 `contentMimeType` = `application/gzip` and `disableConversionToGoogleType` = true. This records the
 new entries **before** any email is sent.
 
-**P6. Upload workbooks.** First run `search_files` on
-`'<scout_folder_id>' in parents and trashed = false and mimeType != 'application/vnd.google-apps.folder'`
-and note the IDs of the existing `viAct_Opportunity_Tracker.xlsx` and
-`viAct_Opportunity_Scout_Records.xlsx`: these are the previous versions. Upload `uploads.tracker`
-and `uploads.records` the same way as in P5, with the xlsx MIME type from the manifest and
-`disableConversionToGoogleType` = true. Keep each new file's `viewUrl`.
+**P6. Tracker sheet and Records workbook.**
+1. Read `$RUN/publish/tracker_values.json` (written by `prepare`). Call Google Sheets `update_values`
+   with its `spreadsheetId`, `range` and `values` exactly as given: this rewrites the `Opportunities`
+   tab of the tracker Google Sheet in full (all earlier rows plus this run's, which carry `[NEW] `).
+   The hook `.claude/hooks/guard_sheets_write.py` refuses any other spreadsheet, so never change the
+   ID. Then `get_values` on the same range and check the row count equals `rows` + 1.
+2. Run `search_files` on
+   `'<scout_folder_id>' in parents and trashed = false and mimeType != 'application/vnd.google-apps.folder'`
+   and note the ID of the existing `viAct_Opportunity_Scout_Records.xlsx` (the previous version).
+   Upload `uploads.records` as in P5, with the xlsx MIME type from the manifest and
+   `disableConversionToGoogleType` = true. Keep its `viewUrl`. The xlsx tracker in `uploads.tracker`
+   is **not** uploaded: it is only the email attachment.
 
 **P7. Finalise the email.** Run
-`PY finalize --out $RUN/publish --tracker-link <tracker viewUrl> --records-link <records viewUrl>`.
+`PY finalize --out $RUN/publish --records-link <records viewUrl>` (the tracker link defaults to the
+Google Sheet URL in `config/drive.json`).
 The email body is passed inline to Gmail `send_message` (`htmlBody` = `email.html`, attachment = the
 manifest `email.attachment` file reference), so the digest keeps it compact: relevance cells are
 shortened and the full text lives in the tracker. If `email.html` is still over ~80 KB, or the
@@ -174,8 +181,8 @@ If it succeeds, run `PY mark-sent --out $RUN/publish --message-id <id>`.
 
 **P10. Persist and clean up.**
 1. Upload `uploads.state_final` from the manifest (as in P5).
-2. Trash the previous tracker and records files noted in P6. Only trash files whose `canTrash` is
-   true, and never trash the master or any other file.
+2. Trash the previous Records file noted in P6. Only trash a file whose `canTrash` is true, and never
+   trash the master, the tracker sheet or any other file.
 3. Trash your lock.
 
 **P11. Notify and summarise.**

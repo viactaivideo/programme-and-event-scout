@@ -14,10 +14,11 @@
       "mcp__Google_Drive__read_file_content",
       "mcp__Gmail__search_threads",
       "mcp__Gmail__get_thread",
-      "mcp__Gmail__get_message"
+      "mcp__Gmail__get_message",
+      "mcp__Google_Sheets__get_spreadsheet",
+      "mcp__Google_Sheets__get_values"
     ],
     "deny": [
-      "mcp__Google_Sheets__update_values",
       "mcp__Google_Sheets__append_values",
       "mcp__Google_Sheets__batch_clear_values",
       "mcp__Google_Sheets__update_spreadsheet",
@@ -43,6 +44,19 @@
       "mcp__Gmail__update_message_labels",
       "mcp__Gmail__create_label",
       "mcp__Gmail__update_label"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__Google_Sheets__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard_sheets_write.py"
+          }
+        ]
+      }
     ]
   }
 }

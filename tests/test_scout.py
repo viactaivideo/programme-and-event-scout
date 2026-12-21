@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import scout  # noqa: E402
 from scout_engine import digest, locks, master, model, state as st  # noqa: E402
 from scout_engine.common import CONFIG, MASTER_ID, TRACKER_HEADERS, read_json, today_ist  # noqa: E402
-from scout_engine.workbook import records_bytes, tracker_bytes  # noqa: E402
+from scout_engine.workbook import records_bytes, sheet_text, tracker_bytes, tracker_values  # noqa: E402
 
 TODAY = today_ist()
 
@@ -212,6 +212,19 @@ class Workbooks(unittest.TestCase):
         self.assertEqual([ws["A2"].value, ws["A3"].value], ["[NEW] A first", "B second"])
         ws = load_workbook(io.BytesIO(tracker_bytes(st.tracker_entries(s)))).active
         self.assertEqual(ws["A3"].value, "B second")
+
+    def test_sheet_values_match_tracker_and_stay_text(self):
+        s = st.new_state()
+        st.merge_run(run(cand(name="=HYPERLINK(\"http://evil\")", relevance="+1 pilot", deadline="2027-01-31")), s)
+        values = tracker_values(st.tracker_entries(s), TODAY.isoformat())
+        self.assertEqual(values[0], TRACKER_HEADERS)
+        self.assertEqual(len(values), 2)
+        self.assertTrue(values[1][0].startswith("[NEW] ="))       # marker first, so the cell is plain text
+        self.assertEqual(sheet_text("=HYPERLINK(1)"), "'=HYPERLINK(1)")  # unmarked formula-like text is quoted
+        self.assertEqual(values[1][2][:2], "'+")                   # leading + is neutralised
+        self.assertEqual(values[1][3], "2027-01-31")               # ISO deadline left bare so Sheets stores a date
+        self.assertEqual(sheet_text("12/01/2027"), "'12/01/2027")
+        self.assertEqual(sheet_text("Rolling applications"), "Rolling applications")
 
     def test_records_tabs(self):
         s = st.new_state()
@@ -484,9 +497,29 @@ class Repository(unittest.TestCase):
     def test_settings_deny_master_writes(self):
         settings = json.loads((ROOT / ".claude" / "settings.json").read_text())
         deny = settings["permissions"]["deny"]
-        for tool in ("mcp__Google_Sheets__update_values", "mcp__Google_Sheets__append_values",
-                     "mcp__Google_Drive__share_file", "mcp__Gmail__forward"):
+        for tool in ("mcp__Google_Sheets__append_values", "mcp__Google_Sheets__update_spreadsheet",
+                     "mcp__Google_Sheets__batch_clear_values", "mcp__Google_Drive__share_file", "mcp__Gmail__forward"):
             self.assertIn(tool, deny)
+        hooks = settings["hooks"]["PreToolUse"]
+        self.assertTrue(any("guard_sheets_write.py" in h["command"] for grp in hooks for h in grp["hooks"]
+                            if grp["matcher"].startswith("mcp__Google_Sheets__")))
+
+    def test_sheets_guard_hook_allows_only_the_tracker(self):
+        import subprocess
+        hook = ROOT / ".claude" / "hooks" / "guard_sheets_write.py"
+        cfg = json.loads((ROOT / "config" / "drive.json").read_text())
+        master, tracker = cfg["master_sheet_id"], cfg["tracker_sheet_id"]
+        self.assertTrue(tracker and tracker != master)
+
+        def run_hook(tool, sid):
+            call = json.dumps({"tool_name": tool, "tool_input": {"spreadsheetId": sid}})
+            return subprocess.run([sys.executable, str(hook)], input=call, text=True, capture_output=True).returncode
+
+        self.assertEqual(run_hook("mcp__Google_Sheets__update_values", master), 2)
+        self.assertEqual(run_hook("mcp__Google_Sheets__update_values", tracker), 0)
+        self.assertEqual(run_hook("mcp__Google_Sheets__update_spreadsheet", tracker), 2)
+        self.assertEqual(run_hook("mcp__Google_Sheets__append_values", tracker), 2)
+        self.assertEqual(run_hook("mcp__Google_Sheets__get_values", master), 0)
 
 
 if __name__ == "__main__":

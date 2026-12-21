@@ -19,7 +19,7 @@ Commands
   lock-title RUN_ID                        a fresh lock file title
   reconcile --state F --run-id R (--sent-message-id ID | --not-sent) --out DIR
   prepare RUN --out DIR (--state F | --fresh) [--master-context F]   production stage 1 (gated)
-  finalize --out DIR --tracker-link URL --records-link URL           fill links into the email
+  finalize --out DIR --records-link URL [--tracker-link URL]         fill links into the email (tracker link defaults to the Google Sheet)
   mark-sent --out DIR --message-id ID      production stage 3: state version recording delivery
   mark-failed --out DIR --error TEXT       production stage 3 on delivery failure
 """
@@ -40,7 +40,7 @@ from scout_engine import digest, locks, master, state as st  # noqa: E402
 from scout_engine.common import (CONFIG, RECORDS_TITLE, TRACKER_TITLE, XLSX_MIME, file_ref,  # noqa: E402
                                  now_utc, read_json, today_ist, url_norm, write_json)
 from scout_engine.model import RunInvalid, validate_run  # noqa: E402
-from scout_engine.workbook import records_bytes, tracker_bytes  # noqa: E402
+from scout_engine.workbook import records_bytes, tracker_bytes, tracker_values  # noqa: E402
 
 FOLDER_LINK = f"https://drive.google.com/drive/folders/{CONFIG['scout_folder_id']}"
 
@@ -74,8 +74,16 @@ def _write_outputs(out: Path, merged: dict, state: dict, digest_keys, carried, p
     out.mkdir(parents=True, exist_ok=True)
     tracker = out / TRACKER_TITLE
     records = out / RECORDS_TITLE
-    tracker.write_bytes(tracker_bytes(st.tracker_entries(state), merged["record"].get("run_id")))
+    run_id = merged["record"].get("run_id")
+    entries = st.tracker_entries(state)
+    tracker.write_bytes(tracker_bytes(entries, run_id))
     records.write_bytes(records_bytes(state))
+    values = tracker_values(entries, run_id)
+    write_json(out / "tracker_values.json", {
+        "spreadsheetId": CONFIG.get("tracker_sheet_id", ""),
+        "range": f"{CONFIG.get('tracker_sheet_tab', 'Opportunities')}!A1:D{len(values)}",
+        "clear_range": f"{CONFIG.get('tracker_sheet_tab', 'Opportunities')}!A{len(values) + 1}:D{len(values) + 200}",
+        "rows": len(values) - 1, "values": values})
     subject, text, html = digest.render(merged, state, digest_keys, carried, preview)
     (out / "email.template.txt").write_text(text, encoding="utf-8")
     (out / "email.template.html").write_text(html, encoding="utf-8")
@@ -324,6 +332,10 @@ def cmd_prepare(a):
             "records": {"path": info["records"], "title": RECORDS_TITLE, "mime": XLSX_MIME,
                         "folder": CONFIG["scout_folder_id"]},
         },
+        "sheet": {"spreadsheetId": CONFIG.get("tracker_sheet_id", ""), "url": CONFIG.get("tracker_sheet_url", ""),
+                  "values_path": str(Path(a.out) / "tracker_values.json"),
+                  "note": "P6: write tracker_values.json `values` to `range` with Google Sheets update_values. "
+                          "The xlsx tracker is the email attachment only and is not uploaded."},
         "counts": merged["record"]["counts"], "digest_keys": digest_keys, "carried_keys": carried,
     }
     for item in manifest["uploads"].values():
@@ -349,6 +361,10 @@ def cmd_render_email(a):
 def cmd_finalize(a):
     out = Path(a.out)
     manifest = read_json(out / "manifest.json")
+    if not a.tracker_link:
+        a.tracker_link = CONFIG.get("tracker_sheet_url") or manifest.get("sheet", {}).get("url", "")
+    if not a.tracker_link:
+        raise Refused("No tracker link: pass --tracker-link or set tracker_sheet_url in config/drive.json.")
     text = digest.fill_links((out / "email.template.txt").read_text(encoding="utf-8"),
                              a.tracker_link, a.records_link, FOLDER_LINK)
     html = digest.fill_links((out / "email.template.html").read_text(encoding="utf-8"),
@@ -417,7 +433,7 @@ def main(argv=None):
     s = sub.add_parser("render-email"); s.add_argument("run"); s.add_argument("--out", required=True)
     s.set_defaults(fn=cmd_render_email)
     s = sub.add_parser("finalize"); s.add_argument("--out", required=True)
-    s.add_argument("--tracker-link", required=True); s.add_argument("--records-link", required=True)
+    s.add_argument("--tracker-link", default=""); s.add_argument("--records-link", required=True)
     s.set_defaults(fn=cmd_finalize)
     s = sub.add_parser("mark-sent"); s.add_argument("--out", required=True); s.add_argument("--message-id", required=True)
     s.set_defaults(fn=cmd_mark_sent)

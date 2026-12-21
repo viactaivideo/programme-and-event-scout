@@ -77,15 +77,16 @@ marketing@viact.ai.
 
 | File | Content |
 |---|---|
-| `viAct_Opportunity_Tracker.xlsx` | Main worksheet with **exactly** four columns: Name · URL · Relevance to viAct · Deadline for submission. Tier 1 and Tier 2 only. Newly found items are appended each production run, and earlier rows are kept. Rows added by the current run carry a `[NEW] ` prefix in the Name column; the next run drops it from them and marks only its own additions, so each run's new entries are easy to find. Tier 2 relevance starts with "⚠ Confirm on site: …". |
+| **viAct Opportunity Tracker** (Google Sheet, stable link) | Tab `Opportunities` with **exactly** four columns: Name · URL · Relevance to viAct · Deadline for submission. Tier 1 and Tier 2 only. Newly found items are appended each production run, and earlier rows are kept. Rows added by the current run carry a `[NEW] ` prefix in the Name column; the next run drops it from them and marks only its own additions, so each run's new entries are easy to find. Tier 2 relevance starts with "⚠ Confirm on site: …". The same table is also built as `viAct_Opportunity_Tracker.xlsx` and attached to the digest email. |
 | `viAct_Opportunity_Scout_Records.xlsx` | **Scoring** (the 13 reference columns plus score components) · **Eligibility** (F1–F7) · **Rejections** (reason codes) · **Evidence** (source URL and finding) · **Upcoming** (expected openings) · **Learning** (reviewer rules, suggested owners, signals, repeatedly unreadable sources) · **Runs** (status and email ID) · **Coverage** (every source and query of the latest run, with its status and note) |
 | `state/scout-state-<date>-<time>-<status>.json.gz` | The persistent history. A new version is written each run and old versions are never edited, so it is an append-only audit trail. |
 | `locks/` | Short-lived lock files that stop two production runs overlapping. |
 
-The Drive connector cannot overwrite a file, so each production run uploads the updated
-`viAct_Opportunity_Tracker.xlsx` and moves the previous copy to Drive's trash. The folder always
-holds exactly one current tracker. **Bookmark the folder link**, because the file link changes each
-run. The email always links and attaches the current file.
+The tracker Google Sheet keeps one permanent link: each production run rewrites its `Opportunities`
+tab in full from the persistent state (Sheets `update_values`, the only Sheets write the agent may
+make). The Records workbook cannot be overwritten by the Drive connector, so each run uploads a new
+copy and moves the previous one to Drive's trash. The email links the sheet and the current Records
+file and attaches the tracker as `.xlsx`.
 
 **Email digest** (one per scheduled run, to marketing@viact.ai). Subject:
 `[viAct Program Scout] Thu, 17 Dec 2026 — N Opportunities Found (T1: x, T2: y)`. It contains:
@@ -119,7 +120,9 @@ Production is the only mode that writes to Drive or sends email. It requires **a
   at the start of the next run.
 - **Delivery failures.** The run makes 3 attempts. If all fail, it saves a Gmail draft and records
   `email_failed`, and the next digest automatically includes the undelivered opportunities.
-- **Guardrails.** `.claude/settings.json` denies every Google Sheets write tool, Drive
+- **Guardrails.** `.claude/settings.json` denies every Google Sheets write tool except `update_values`,
+  and the PreToolUse hook `.claude/hooks/guard_sheets_write.py` blocks even that for any spreadsheet
+  other than the tracker sheet in `config/drive.json`, so the master sheet can never be written. It also denies Drive
   share/update/copy and Gmail forward/reply/trash/label. The Python engine is offline and refuses
   to publish when production is disabled, when the run date isn't today, when the master is
   missing, or when a whole channel was not worked.
@@ -192,7 +195,7 @@ Opportunity_Scout_Reference.md     authoritative research specification (v3)
 .claude/skills/viact-opportunity-scout/SKILL.md    master workflow: both modes, steps P1–P11
 .claude/agents/c1-inbox.md … c6-calendar.md       six discovery scouts (C1–C6)
 .claude/agents/verification-agent.md               verification and classification
-.claude/settings.json              tool permissions (denies Sheets writes, sharing, mail forwarding…)
+.claude/settings.json              tool permissions and the Sheets write guard hook (denies sharing, mail forwarding…)
 knowledge-base/                    reference split verbatim + team decisions + contracts + tools
 config/drive.json                  Drive folder IDs (not secret; access is by Drive sharing)
 config/run.schema.json             machine contract for a run

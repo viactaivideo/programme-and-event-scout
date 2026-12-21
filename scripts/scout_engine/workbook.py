@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import datetime as dt
 import io
+import re
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
@@ -77,6 +78,30 @@ def tracker_bytes(entries: list[dict], current_run: str | None = None) -> bytes:
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+def sheet_text(value) -> str:
+    """A cell value for the Sheets connector. The connector parses input like the Sheets UI, so text
+    that looks like a formula, number or date gets a leading apostrophe and stays literal text. ISO
+    deadlines are left bare on purpose so the sheet stores them as real dates."""
+    text = "" if value is None else str(value)
+    if is_iso_date(text):
+        return text
+    if text[:1] in ("=", "+", "-", "@", "'") or re.fullmatch(r"[\d.,/: ]+", text or " "):
+        return "'" + text
+    return text
+
+
+def tracker_values(entries: list[dict], current_run: str | None = None) -> list[list[str]]:
+    """The tracker as a 2-D array for Sheets `update_values`: header row plus one row per entry,
+    same columns and the same [NEW] marking as `tracker_bytes`."""
+    rows = [list(TRACKER_HEADERS)]
+    for e in entries:
+        row = tracker_row(e)
+        if current_run and e.get("first_run") == current_run:
+            row[0] = NEW_MARK + row[0]
+        rows.append([sheet_text(v) for v in row])
+    return rows
 
 
 def records_bytes(state: dict) -> bytes:
