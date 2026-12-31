@@ -46,6 +46,11 @@ you), `RUN/history.json` (`tracked`, and `applied`: the team task sheet rows, D1
    KSA, Qatar, Oman, Bahrain, Kuwait, Singapore, Malaysia or Japan are `pass` with a caveat naming
    the commitment, not `fail`. F4 stays strict, except D17: a package sold to winners after free entry
    and judging is `pass` with a caveat naming it and its price (verification 7, so Tier 2 at most).
+   **D21 blocked pages:** when the official page cannot be read by either reader, the candidate may
+   rest on the official domain's search snippet, the organiser's newsletter or the entry-platform
+   page; F1 `pass` needs a future close date or live entry button for the current edition there;
+   verification 7 and the caveat "Official page could not be read; confirm deadline, eligibility and
+   fee on site". Do not drop it as UNVERIFIED just because the site blocks bots.
    **D14 tenders:** a tender, procurement or contract notice, RFP/RFQ/RFI, invitation to bid, supplier
    or vendor registration, or a government department "I&T wish" (EMSD E&M InnoPortal wish list items)
    is `kind: tender`, never `opportunity`, whatever its filters and score. Accelerators, cohorts, awards,

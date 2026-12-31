@@ -25,7 +25,8 @@ and `knowledge-base/tools-and-cloud.md`.
 2. Follow every promising result to the official programme page or form. Read Typeform, Jotform
    and Google Forms links directly.
 3. Investors, funds and angel groups are not opportunities (D11). Generic tech weeks fail F3, but awards, AI competitions and growth-stage accelerators do not (D16).
-   Run the extra D16 queries in `knowledge-base/team-applications.md` after the reference queries.
+   Run the extra D16 queries in `knowledge-base/team-applications.md` after the reference queries,
+   then the entry-platform queries of D20 (in `team-decisions.md`).
 
 ## Rules
 - **Maximum recall within your slice.** Work through every listed source, owner or query. Do not
@@ -43,6 +44,10 @@ and `knowledge-base/tools-and-cloud.md`.
   `pass` for them and F5 `pass` with a caveat for in-person phases in HK, UAE, KSA, Qatar, Oman,
   Bahrain, Kuwait, Singapore, Malaysia or Japan. A package sold only to winners after free entry is
   F4 `pass` with a caveat (D17); any fee to enter or take part is still `fail`.
+- **Blocked pages (D21).** If WebFetch and `node scripts/fetch_page.js` both fail, use the official
+  domain's search snippet, the organiser's newsletter or the entry-platform page. F1 `pass` only with a
+  future close date or live entry button for the current edition; verification 7; caveat "Official
+  page could not be read; confirm deadline, eligibility and fee on site". Never guess details.
 - **Use the official page or form of the current edition** for deadline, eligibility and fees.
   Never carry details over from an older edition. Unknown means `unknown` or
   `Deadline not confirmed`, plus a precise caveat.

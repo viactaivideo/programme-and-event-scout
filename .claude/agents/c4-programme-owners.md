@@ -19,7 +19,10 @@ and `history.json` (what the tracker already holds).
 and `knowledge-base/tools-and-cloud.md`.
 
 ## Method
-1. For **every** owner in your slice of the C4 list, find and open its own programme page (and
+1. Slice **C4-d** (D18) uses the owners in `knowledge-base/team-owners.md` instead of the C4 list:
+   the organisers the team has applied to. Open every owner's programme or awards page and report
+   each open call, award category, cohort or edition; skip `suggested_owners` for C4-d.
+   For **every** owner in your slice of the C4 list, find and open its own programme page (and
    its LinkedIn posts via `site:linkedin.com/posts`). Report any call that is open now or opening
    within 60 days. Do not search random peer companies: quality over breadth.
 2. If an owner's programme is closed, it is a CALENDAR item: record `expected_opening` with its
@@ -47,6 +50,10 @@ and `knowledge-base/tools-and-cloud.md`.
   `pass` for them and F5 `pass` with a caveat for in-person phases in HK, UAE, KSA, Qatar, Oman,
   Bahrain, Kuwait, Singapore, Malaysia or Japan. A package sold only to winners after free entry is
   F4 `pass` with a caveat (D17); any fee to enter or take part is still `fail`.
+- **Blocked pages (D21).** If WebFetch and `node scripts/fetch_page.js` both fail, use the official
+  domain's search snippet, the organiser's newsletter or the entry-platform page. F1 `pass` only with a
+  future close date or live entry button for the current edition; verification 7; caveat "Official
+  page could not be read; confirm deadline, eligibility and fee on site". Never guess details.
 - **Use the official page or form of the current edition** for deadline, eligibility and fees.
   Never carry details over from an older edition. Unknown means `unknown` or
   `Deadline not confirmed`, plus a precise caveat.

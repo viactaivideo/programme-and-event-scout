@@ -195,3 +195,50 @@ def applied_match(c: dict, ctx: dict | None, run_day: dt.date | None = None) -> 
     if (c.get("new_cycle_evidence") or "").strip() and run_day and closed and closed < run_day:
         return None
     return r
+
+
+# --- Annual windows (D20): remember when each team-sheet programme closed, so next year's edition is
+# checked in time instead of only being reported "not open".
+WATCH_LEAD_DAYS = 120          # start looking this long before the expected next deadline
+
+
+def remember_windows(windows: dict, ctx: dict | None, run_id: str) -> dict:
+    """Update `windows` (state learning) with every sheet row that has a calendar deadline."""
+    for r in (ctx or {}).get("rows", []):
+        d = parse_deadline(r.get("deadline", ""))
+        if not d or not r.get("name"):
+            continue
+        key = _core(r["name"]) or norm(r["name"])
+        old = windows.get(key)
+        if old and old.get("last_deadline", "") >= d.isoformat():
+            continue
+        windows[key] = {"name": r["name"], "url": r.get("url", ""), "status": r.get("status", ""),
+                        "last_deadline": d.isoformat(), "seen_run": run_id}
+    return windows
+
+
+def annual_watch(windows: dict, ctx: dict | None, today: dt.date) -> list[dict]:
+    """Programmes whose next edition is expected within WATCH_LEAD_DAYS (or overdue for a check)."""
+    merged = dict(windows or {})
+    remember_windows(merged, ctx, today.isoformat())
+    out = []
+    for w in merged.values():
+        if w.get("status", "").casefold() == "paid":
+            continue
+        last = dt.date.fromisoformat(w["last_deadline"])
+        nxt = last
+        while nxt < today:
+            nxt = nxt.replace(year=nxt.year + 1) if not (nxt.month == 2 and nxt.day == 29) else nxt.replace(year=nxt.year + 1, day=28)
+        if last >= today:
+            continue                                   # the current opening is still running
+        if (nxt - today).days <= WATCH_LEAD_DAYS:
+            out.append({**w, "expected_next_deadline": nxt.isoformat(),
+                        "note": f"Closed {last.isoformat()}; next edition expected around {nxt.isoformat()}."})
+    return sorted(out, key=lambda w: w["expected_next_deadline"])
+
+
+def slices(ctx: dict | None, parts: int = 4) -> list[list[dict]]:
+    """Split the sheet rows (except Paid) into `parts` contiguous slices for the C6-d scouts."""
+    rows = [r for r in (ctx or {}).get("rows", []) if r.get("status", "").casefold() != "paid" and r.get("name")]
+    size = -(-len(rows) // parts) if rows else 0
+    return [rows[i * size:(i + 1) * size] for i in range(parts)]

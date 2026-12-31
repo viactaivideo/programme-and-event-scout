@@ -36,7 +36,9 @@ challenges, venture-client programmes, government initiatives, testbeds, sandbox
 - **Do not reject what the team applies for** (D16). General AI, technology and industry awards,
   growth-stage accelerators, AI competitions and corporate innovation portals pass the theme filter;
   see `knowledge-base/team-applications.md`. Fees to enter or take part still fail; a package sold
-  only to winners is a caveat (D17).
+  only to winners is a caveat (D17). Every run checks the organisers the team applied to (D18,
+  `knowledge-base/team-owners.md`), award newsletters over 45 days (D19), entry platforms and every
+  task-sheet row (D20); a blocked official page is not a reason to drop a programme (D21).
 - **Never invent deadlines, eligibility, fees or links.** Unknown means `unknown` or
   `Deadline not confirmed`, with a caveat.
 - **Never commit research outputs, master extracts, inbox content, state files, workbooks or

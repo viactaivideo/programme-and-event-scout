@@ -26,6 +26,8 @@ and `knowledge-base/tools-and-cloud.md`.
    For C6-d follow "C6-d: sibling search" in `knowledge-base/team-applications.md`: for each row
    (except Status `Paid`) check the organiser's other open programmes and award categories, the next
    edition, and the same programme type in viAct's other markets. Record each row in `coverage`.
+   Your rows are in `$RUN/applied-slices/<slice>.json` (D20). Check `history.json` `annual_watch`
+   entries in your rows first: their next edition is expected within 120 days.
 2. For each item, find the current or next edition on the official site. If it is open now, it is a
    candidate. If it opens within 60 days, add it to `opening_soon` with its basis. If it opens later
    or the date is unknown, report it as a Tier 3 NOT-OPEN candidate with `expected_opening`.
@@ -50,6 +52,10 @@ and `knowledge-base/tools-and-cloud.md`.
   `pass` for them and F5 `pass` with a caveat for in-person phases in HK, UAE, KSA, Qatar, Oman,
   Bahrain, Kuwait, Singapore, Malaysia or Japan. A package sold only to winners after free entry is
   F4 `pass` with a caveat (D17); any fee to enter or take part is still `fail`.
+- **Blocked pages (D21).** If WebFetch and `node scripts/fetch_page.js` both fail, use the official
+  domain's search snippet, the organiser's newsletter or the entry-platform page. F1 `pass` only with a
+  future close date or live entry button for the current edition; verification 7; caveat "Official
+  page could not be read; confirm deadline, eligibility and fee on site". Never guess details.
 - **Use the official page or form of the current edition** for deadline, eligibility and fees.
   Never carry details over from an older edition. Unknown means `unknown` or
   `Deadline not confirmed`, plus a precise caveat.

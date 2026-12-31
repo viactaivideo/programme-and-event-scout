@@ -45,6 +45,10 @@ and `knowledge-base/tools-and-cloud.md`.
   `pass` for them and F5 `pass` with a caveat for in-person phases in HK, UAE, KSA, Qatar, Oman,
   Bahrain, Kuwait, Singapore, Malaysia or Japan. A package sold only to winners after free entry is
   F4 `pass` with a caveat (D17); any fee to enter or take part is still `fail`.
+- **Blocked pages (D21).** If WebFetch and `node scripts/fetch_page.js` both fail, use the official
+  domain's search snippet, the organiser's newsletter or the entry-platform page. F1 `pass` only with a
+  future close date or live entry button for the current edition; verification 7; caveat "Official
+  page could not be read; confirm deadline, eligibility and fee on site". Never guess details.
 - **Use the official page or form of the current edition** for deadline, eligibility and fees.
   Never carry details over from an older edition. Unknown means `unknown` or
   `Deadline not confirmed`, plus a precise caveat.

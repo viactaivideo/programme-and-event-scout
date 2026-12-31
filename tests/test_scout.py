@@ -551,10 +551,30 @@ class Repository(unittest.TestCase):
         self.assertIsNone(ap.match({"name": "BIG 2.0 - Telekom problem statement", "url": "https://big.example.com/"}, ctx))
         self.assertEqual(ap.match({"name": "BIG 2.0 - OSK construction safety", "url": "https://big.example.com/"}, ctx)["row"], 2)
 
+    def test_annual_watch_and_applied_slices(self):
+        import datetime as dt
+        from scout_engine import applied as ap
+        ctx = ap.extract([["Name", "Events URL", "Relevence", "Assigned", "Deadline", "Status"],
+                          ["Alpha Awards", "https://alpha.example/awards", "", "D", "15 January 2026", "Done"],
+                          ["Beta Prize", "https://beta.example/", "", "D", "30 November 2026", "Done"],
+                          ["Gamma Awards", "https://gamma.example/", "", "D", "1 March 2027", "Done"],
+                          ["Paid Awards", "https://paid.example/", "", "", "10 January 2026", "Paid"]], "2026-12-31")
+        windows = ap.remember_windows({}, ctx, "2026-12-31")
+        self.assertEqual(windows["alpha awards"]["last_deadline"], "2026-01-15")
+        watch = ap.annual_watch(windows, None, dt.date(2026, 12, 31))
+        self.assertEqual([w["name"] for w in watch], ["Alpha Awards"])      # next Jan 2027; Beta is far, Gamma open
+        self.assertEqual(watch[0]["expected_next_deadline"], "2027-01-15")
+        parts = ap.slices(ctx, 2)
+        self.assertEqual(sum(len(p) for p in parts), 3)                   # Paid row left out
+        self.assertNotIn("Paid Awards", [r["name"] for p in parts for r in p])
+
     def test_d16_calibration_documented_everywhere(self):
         decisions = (ROOT / "knowledge-base" / "team-decisions.md").read_text()
         self.assertIn("| D16 |", decisions)
         self.assertIn("| D17 |", decisions)
+        for d in ("D18", "D19", "D20", "D21"):
+            self.assertIn(f"| {d} |", decisions)
+        self.assertTrue((ROOT / "knowledge-base" / "team-owners.md").exists())
         self.assertTrue((ROOT / "knowledge-base" / "team-applications.md").exists())
         for agent in ("verification-agent", "c1-inbox", "c2-platforms", "c3-signals", "c4-programme-owners",
                       "c5-global-search", "c6-calendar"):

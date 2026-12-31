@@ -8,7 +8,7 @@ from __future__ import annotations
 import copy
 import datetime as dt
 
-from .applied import APPLIED, applied_match, match as sheet_match
+from .applied import APPLIED, applied_match, match as sheet_match, remember_windows
 from .common import ROLLING, TENDER, UNCONFIRMED, is_iso_date, norm, now_utc, tender_match, url_norm
 from .model import classify, rank_key
 
@@ -131,6 +131,7 @@ def merge_run(run: dict, state: dict, applied: dict | None = None) -> dict:
     if applied:
         state["learning"]["applied_sheet"] = {k: applied.get(k) for k in ("source", "extracted_on", "sha256", "applied_count")}
         state["learning"]["applied_sheet"]["rows"] = len(applied["rows"])
+        remember_windows(state["learning"].setdefault("annual_windows", {}), applied, run_id)
 
     for c in classified:
         if c["tier"] == 3:

@@ -236,10 +236,26 @@ def cmd_history_summary(a):
         "applied_note": "D15: rows with applied=true were applied for by the team. Report them only as an "
                         "evidenced later opening (fill new_cycle_evidence); otherwise they are Tier 3 APPLIED.",
     }
+    summary["annual_watch"] = ap.annual_watch(state["learning"].get("annual_windows", {}),
+                                              _load_applied(a.applied), today_ist())
+    summary["annual_watch_note"] = ("D20: team-sheet programmes whose next edition is expected within "
+                                    f"{ap.WATCH_LEAD_DAYS} days. Check each one's official page this run.")
     write_json(a.out, summary)
     print(f"History: {len(summary['tracked'])} tracked, {len(summary['upcoming'])} upcoming, "
           f"{len(summary['recent_rejections'])} past rejections, {sum(r['applied'] for r in summary['applied'])} "
-          f"applied-for on the team sheet -> {a.out}")
+          f"applied-for on the team sheet, {len(summary['annual_watch'])} on the annual watch -> {a.out}")
+
+
+def cmd_split_applied(a):
+    """D19: split the team sheet rows into slices for the C6-d sibling scouts."""
+    ctx = _load_applied(a.applied)
+    if not ctx:
+        raise Refused("--applied is required: run applied-extract first.")
+    out = Path(a.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    for i, rows in enumerate(ap.slices(ctx, a.parts), 1):
+        write_json(out / f"C6-d{i}.json", {"slice": f"C6-d{i}", "rows": rows})
+        print(f"C6-d{i}: {len(rows)} rows" + (f" (sheet rows {rows[0]['row']}-{rows[-1]['row']})" if rows else ""))
 
 
 def cmd_status(a):
@@ -444,6 +460,9 @@ def main(argv=None):
     s.set_defaults(fn=cmd_applied_extract)
     s = sub.add_parser("history-summary"); s.add_argument("--state"); s.add_argument("--applied"); s.add_argument("--out", required=True)
     s.set_defaults(fn=cmd_history_summary)
+    s = sub.add_parser("split-applied"); s.add_argument("--applied", required=True)
+    s.add_argument("--out-dir", required=True); s.add_argument("--parts", type=int, default=4)
+    s.set_defaults(fn=cmd_split_applied)
     s = sub.add_parser("status"); s.add_argument("--state", required=True); s.set_defaults(fn=cmd_status)
     s = sub.add_parser("preview"); s.add_argument("run"); s.add_argument("--out", required=True)
     s.add_argument("--state"); s.add_argument("--master-context"); s.add_argument("--applied"); s.set_defaults(fn=cmd_preview)

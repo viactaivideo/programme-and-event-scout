@@ -56,6 +56,8 @@ RUN_ID=$(TZ=Asia/Kolkata date +%F); RUN=scratch/runs/$RUN_ID; mkdir -p $RUN/chan
    URL, status, deadline and assignee) and add `--applied $RUN/applied-context.json` to
    `history-summary`, `preview` and `prepare`. Rows with Status `Done` are openings the team applied
    for: the engine classifies matching candidates Tier 3 `APPLIED` and removes matching tracker rows.
+   Then run `PY split-applied --applied $RUN/applied-context.json --out-dir $RUN/applied-slices`
+   (four row slices for C6-d, D20). `history.json` also carries `annual_watch` (D20).
    If the sheet cannot be read, continue without it and record the limitation; production should
    not skip it without saying so in the digest limitations.
 
@@ -69,12 +71,12 @@ thoroughly:
 
 | Agent (`subagent_type`) | Slices (separate instances, output file) |
 |---|---|
-| `c1-inbox` | one: `C1.json` |
+| `c1-inbox` | one: `C1.json` (14-day reference search plus the 45-day newsletter search, D19) |
 | `c2-platforms` | `C2-a.json`: platforms and APIs, from Leading Edge Only through Tata InnoVerse · `C2-b.json`: Port Innovators Network through Plug and Play APAC/ME (Asia, GCC and ecosystem hubs) · `C2-c.json`: Japanese local-government testbeds |
 | `c3-signals` | one: `C3.json` (master SIGNALS plus partnership announcements found this run) |
-| `c4-programme-owners` | `C4-a.json`: Built environment & construction · `C4-b.json`: Awards, plus Energy, industrial & manufacturing · `C4-c.json`: Ports, airports & logistics |
-| `c5-global-search` | `C5-a.json`: English queries (accelerators, problem-based, awards, LinkedIn & form hosts, plus the D16 queries in `knowledge-base/team-applications.md`) · `C5-b.json`: local-language queries (JA, AR, KO, MS/ID, ZH) |
-| `c6-calendar` | `C6-a.json`: master CALENDAR items of category `programme` · `C6-b.json`: every reference-profile programme (Step 2) · `C6-c.json`: master CALENDAR items of category `event` (startup zones, pitch competitions and awards only, D12) · `C6-d.json`: sibling search from the team task sheet (`history.json` `applied`, D16; split into C6-d1/C6-d2 by row halves when the sheet has more than 60 rows) |
+| `c4-programme-owners` | `C4-a.json`: Built environment & construction · `C4-b.json`: Awards, plus Energy, industrial & manufacturing · `C4-c.json`: Ports, airports & logistics · `C4-d.json`: team programme owners in `knowledge-base/team-owners.md` (D18) |
+| `c5-global-search` | `C5-a.json`: English queries (accelerators, problem-based, awards, LinkedIn & form hosts, plus the D16 queries in `knowledge-base/team-applications.md` and the D20 entry-platform queries) · `C5-b.json`: local-language queries (JA, AR, KO, MS/ID, ZH) |
+| `c6-calendar` | `C6-a.json`: master CALENDAR items of category `programme` · `C6-b.json`: every reference-profile programme (Step 2) · `C6-c.json`: master CALENDAR items of category `event` (startup zones, pitch competitions and awards only, D12) · `C6-d1.json` … `C6-d4.json`: sibling search from the team task sheet (D16, D20), one per file written by `PY split-applied --applied $RUN/applied-context.json --out-dir $RUN/applied-slices`; `annual_watch` rows first |
 
 If a project agent type is not available (agents register when a session starts, so an agent
 added during a session is missing until the next one), launch `general-purpose` with:
