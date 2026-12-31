@@ -572,7 +572,7 @@ class Repository(unittest.TestCase):
         decisions = (ROOT / "knowledge-base" / "team-decisions.md").read_text()
         self.assertIn("| D16 |", decisions)
         self.assertIn("| D17 |", decisions)
-        for d in ("D18", "D19", "D20", "D21"):
+        for d in ("D18", "D19", "D20", "D21", "D22"):
             self.assertIn(f"| {d} |", decisions)
         self.assertTrue((ROOT / "knowledge-base" / "team-owners.md").exists())
         self.assertTrue((ROOT / "knowledge-base" / "team-applications.md").exists())
@@ -673,14 +673,17 @@ class TeamSheet(unittest.TestCase):
         merged = st.merge_run(run(same, pending, run_id="2026-12-24"), s, applied=self.ctx())
         by = {c["name"]: c for c in merged["classified"]}
         self.assertEqual((by["Example Pilot Alpha"]["tier"], by["Example Pilot Alpha"]["reason_code"]), (3, "APPLIED"))
-        self.assertEqual(by["Pending Thing"]["tier"], 1)
-        self.assertIn("Team task sheet row 4", by["Pending Thing"]["caveats"])
-        self.assertEqual([e["name"] for e in st.tracker_entries(s)], ["Pending Thing"])
+        # D22: a sheet row the team has not applied for is still never repeated in the tracker
+        self.assertEqual((by["Pending Thing"]["tier"], by["Pending Thing"]["reason_code"]), (3, "ON-SHEET"))
+        self.assertIn("Team task sheet row 4", by["Pending Thing"]["reason"])
+        self.assertEqual(st.tracker_entries(s), [])
         self.assertEqual(merged["record"]["counts"]["applied"], 1)
+        self.assertEqual(merged["record"]["counts"]["on_sheet"], 1)
         self.assertEqual(s["learning"]["applied_sheet"]["applied_count"], 2)
         subject, text, html = digest.render(merged, s, merged["record"]["new_keys"], [], preview=True)
-        self.assertIn("already applied for", html)
-        self.assertIn("SKIPPED — ALREADY APPLIED FOR", text)
+        self.assertIn("already on the team task sheet", html)
+        self.assertIn("row 4, status blank", html)
+        self.assertIn("SKIPPED — ALREADY ON THE TEAM TASK SHEET", text)
 
     def test_later_opening_after_passed_deadline_is_new(self):
         s = st.new_state()
@@ -691,8 +694,42 @@ class TeamSheet(unittest.TestCase):
                              new_cycle_evidence="form still live")      # rolling row: same opening
         merged = st.merge_run(run(later, rolling_again, run_id="2026-12-24"), s, applied=self.ctx())
         by = {c["name"]: c for c in merged["classified"]}
-        self.assertEqual(by["Old Award 2027"]["tier"], 1)
+        # D22: a later edition of an applied row stays off the tracker but is flagged as new
+        self.assertEqual((by["Old Award 2027"]["tier"], by["Old Award 2027"]["reason_code"]), (3, "ON-SHEET"))
+        self.assertTrue(by["Old Award 2027"]["new_edition"])
         self.assertEqual(by["Example Pilot Alpha"]["reason_code"], "APPLIED")
+
+    def test_unapplied_sheet_row_is_removed_from_tracker(self):
+        s = st.new_state()
+        st.merge_run(run(cand(name="Pending Thing", programme_key="pending thing",
+                              url="https://pending.example.net/apply"), run_id="2026-12-21"), s)
+        merged = st.merge_run(run(cand(name="Other", programme_key="other", url="https://o.example/x"),
+                                  run_id="2026-12-24"), s, applied=self.ctx())
+        key = merged["record"]["retracted_keys"][0]
+        self.assertEqual(s["rejections"][key]["reason_code"], "ON-SHEET")
+        self.assertEqual([e["name"] for e in st.tracker_entries(s)], ["Other"])
+
+    def test_sheet_match_sticks_to_a_renamed_sighting(self):
+        s = st.new_state()
+        first = cand(name="Pending Thing", programme_key="pending thing", url="https://pending.example.net/apply")
+        st.merge_run(run(first, run_id="2026-12-21"), s, applied=self.ctx())
+        renamed = cand(name="Pending Thing Programme 2027", programme_key="pending thing",
+                       url="https://other-host.example.org/call")       # matcher alone would miss it
+        self.assertIsNone(__import__("scout_engine.applied", fromlist=["match"]).match(renamed, self.ctx()))
+        merged = st.merge_run(run(renamed, run_id="2026-12-24"), s, applied=self.ctx())
+        self.assertEqual(merged["classified"][0]["reason_code"], "ON-SHEET")
+        self.assertEqual(st.tracker_entries(s), [])
+
+    def test_listing_page_does_not_match_a_specific_call_below_it(self):
+        from scout_engine import applied
+        ctx = {"rows": [{"row": 7, "name": "Enel Grids - Next-Gen Aerial Inspection for Grid Asset Health",
+                         "url": "", "url_key": "https://openinnovability.enel.com/challenges/call/2026/9/aerial",
+                         "status": "", "applied": False, "deadline": "", "assigned": ""}]}
+        listing = cand(name="Enel Open Innovability - Propose a New Project",
+                       url="https://openinnovability.enel.com/challenges")
+        self.assertIsNone(applied.match(listing, ctx))
+        sub = cand(name="Aerial call", url="https://openinnovability.enel.com/challenges/call/2026/9/aerial/apply")
+        self.assertEqual(applied.match(sub, ctx)["row"], 7)
 
     def test_tracked_row_applied_later_is_removed(self):
         s = st.new_state()

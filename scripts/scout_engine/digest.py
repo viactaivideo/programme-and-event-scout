@@ -91,6 +91,12 @@ def _more(total: int, shown: int, tab: str) -> str:
     return f"… and {total - shown} more in the Records workbook, tab {tab}." if total > shown else ""
 
 
+def _sheet_status(c: dict) -> str:
+    ts = c["team_sheet"]
+    who = f", {ts['assigned']}" if ts.get("assigned") else ""
+    return f"status {ts['status'] or 'blank'}{who}"
+
+
 def render(merged: dict, state: dict, digest_keys: list[str], carried_keys: list[str], preview: bool):
     """Return (subject, text, html). Links are placeholders until the Drive upload is done."""
     run, record, classified = merged["run"], merged["record"], merged["classified"]
@@ -101,13 +107,15 @@ def render(merged: dict, state: dict, digest_keys: list[str], carried_keys: list
     updated = [state["entries"][k] for k in record["updated_keys"]]
     retracted = [state["rejections"][k] for k in record.get("retracted_keys", []) if k in state["rejections"]]
     caveats = [e for e in entries if e["tier"] == 2 and e.get("caveats")]
-    already_applied = sorted((c for c in classified if c["reason_code"] == "APPLIED"), key=lambda c: c["name"].casefold())
+    on_sheet_codes = ("APPLIED", "ON-SHEET")      # D15 / D22: on the team task sheet, never in the tracker
+    already_applied = sorted((c for c in classified if c["reason_code"] in on_sheet_codes),
+                             key=lambda c: (not c.get("new_edition"), c["name"].casefold()))
     tier3_all = [c for c in classified if c["tier"] == 3 and c["reason_code"] != "DUPLICATE"]
     t3_codes: dict[str, int] = {}
     for c in tier3_all:
         t3_codes[c["reason_code"]] = t3_codes.get(c["reason_code"], 0) + 1
     # Near misses first: held back only by verification, then by score.
-    tier3 = sorted((c for c in tier3_all if c["kind"] != "news" and c["reason_code"] != "APPLIED"),
+    tier3 = sorted((c for c in tier3_all if c["kind"] != "news" and c["reason_code"] not in on_sheet_codes),
                    key=lambda c: (c["reason_code"] != "UNVERIFIED", -c["score"], c["name"].casefold()))
     tier3 = tier3[:CAP["tier3"]]
     t3_summary = ", ".join(f"{k} {v}" for k, v in sorted(t3_codes.items(), key=lambda kv: -kv[1]))
@@ -161,12 +169,12 @@ def render(merged: dict, state: dict, digest_keys: list[str], carried_keys: list
     h.append(f'<h2 style="{CSS["h2"]}">Deadline updates for opportunities already in the tracker</h2>')
     h.append(_ul([f"{escape(e['name'])} — now {escape(e['deadline'])} ({_a(e['url'], 'link')})" for e in updated]))
     if retracted:
-        h.append(f'<h2 style="{CSS["h2"]}">Removed from the tracker (tenders D14 / already applied D15)</h2>')
+        h.append(f'<h2 style="{CSS["h2"]}">Removed from the tracker (tenders D14 / on the team task sheet D15, D22)</h2>')
         h.append(_ul([f"{escape(e['name'])} — {escape(e['reason'].split('. ')[0])} ({_a(e['url'], 'link')})" for e in retracted]))
     if already_applied:
-        h.append(f'<h2 style="{CSS["h2"]}">Skipped — already applied for (team task sheet, D15)</h2>')
-        h.append(_ul([f"{escape(c['name'])} — {escape(c['team_sheet']['name'] or '(row ' + str(c['team_sheet']['row']) + ')')}"
-                      f"{', ' + escape(c['team_sheet']['assigned']) if c['team_sheet'].get('assigned') else ''} ({_a(c['url'], 'link')})"
+        h.append(f'<h2 style="{CSS["h2"]}">Skipped — already on the team task sheet (D15, D22)</h2>')
+        h.append(_ul([f"{'<b>NEW EDITION</b> ' if c.get('new_edition') else ''}{escape(c['name'])} — "
+                      f"row {c['team_sheet']['row']}, {escape(_sheet_status(c))} ({_a(c['url'], 'link')})"
                       for c in already_applied]))
     h.append(f'<h2 style="{CSS["h2"]}">⚠ Verification caveats (Tier 2 — confirm on site)</h2>')
     h.append(_ul([f"<b>{escape(e['name'])}</b>: {escape(shorten(clean_caveats(e['caveats']), EMAIL_CAVEAT_CHARS))}"
@@ -217,9 +225,11 @@ def render(merged: dict, state: dict, digest_keys: list[str], carried_keys: list
     t += ["", "NEW OPPORTUNITIES (tab-separated, paste-ready)", _tsv(new_rows), "",
           "DEADLINE UPDATES"] + ([f"- {e['name']} — {e['deadline']}" for e in updated] or ["None."])
     if retracted:
-        t += ["", "REMOVED FROM THE TRACKER (tenders D14 / already applied D15)"] + [f"- {e['name']} — {e['reason'].split('. ')[0]} — {e['url']}" for e in retracted]
+        t += ["", "REMOVED FROM THE TRACKER (tenders D14 / on the team task sheet D15, D22)"] + [f"- {e['name']} — {e['reason'].split('. ')[0]} — {e['url']}" for e in retracted]
     if already_applied:
-        t += ["", "SKIPPED — ALREADY APPLIED FOR (team task sheet, D15)"] + [f"- {c['name']} — {c['url']}" for c in already_applied]
+        t += ["", "SKIPPED — ALREADY ON THE TEAM TASK SHEET (D15, D22)"] + [
+            f"- {'NEW EDITION ' if c.get('new_edition') else ''}{c['name']} — row {c['team_sheet']['row']}, "
+            f"{_sheet_status(c)} — {c['url']}" for c in already_applied]
     t += ["", "VERIFICATION CAVEATS"] + ([f"- {e['name']}: {shorten(clean_caveats(e['caveats']), EMAIL_CAVEAT_CHARS)}"
                                          for e in caveats] or ["None."])
     t += ["", "OPENING SOON / UPCOMING"] + ([f"- {u['name']} ({u['owner']}) — {u['expected_opening']} — {shorten(u['basis'], EMAIL_CAVEAT_CHARS)}"

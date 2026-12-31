@@ -8,7 +8,7 @@ from __future__ import annotations
 import copy
 import datetime as dt
 
-from .applied import APPLIED, applied_match, match as sheet_match, remember_windows
+from .applied import APPLIED, ON_SHEET, applied_match, match as sheet_match, remember_windows
 from .common import ROLLING, TENDER, UNCONFIRMED, is_iso_date, norm, now_utc, tender_match, url_norm
 from .model import classify, rank_key
 
@@ -118,14 +118,16 @@ def merge_run(run: dict, state: dict, applied: dict | None = None) -> dict:
     """Classify a validated run and merge it into `state` (mutated). Returns the run record.
 
     `applied` is the sanitised team task sheet (applied.extract): a candidate the team already
-    applied for (D15) is Tier 3 APPLIED and never reaches the tracker.
+    applied for (D15) is Tier 3 APPLIED, any other sheet row Tier 3 ON-SHEET (D22); neither reaches
+    the tracker.
     """
     check_state(state)
     run_id = run["run_id"]
     stamp = now_utc().isoformat()
     classified = _dedupe_within_run([classify(c) for c in run["candidates"]])
-    _apply_team_sheet(classified, applied, run_day(run_id))
     shared = shared_urls(run["candidates"])
+    _remember_sheet_rows(classified, state, shared)
+    _apply_team_sheet(classified, applied, run_day(run_id))
     new_keys, updated_keys, tracked = [], [], []
     retracted_keys = _retract(state, run_id, applied)
     if applied:
@@ -198,7 +200,8 @@ def merge_run(run: dict, state: dict, applied: dict | None = None) -> dict:
                    "tier2": sum(1 for k in new_keys if state["entries"][k]["tier"] == 2),
                    "tier3": tiers.count(3) - len(tracked), "already_tracked": len(tracked),
                    "updated": len(updated_keys), "retracted": len(retracted_keys),
-                   "applied": sum(1 for c in classified if c["reason_code"] == APPLIED)},
+                   "applied": sum(1 for c in classified if c["reason_code"] == APPLIED),
+                   "on_sheet": sum(1 for c in classified if c["reason_code"] == ON_SHEET)},
         "coverage": {s: sum(1 for r in run["coverage"] if r["status"] == s)
                      for s in ("checked", "partial", "inaccessible", "not-worked")},
         "new_keys": new_keys, "updated_keys": updated_keys, "retracted_keys": retracted_keys,
@@ -216,7 +219,12 @@ def _team_sheet_note(row: dict) -> str:
 
 
 def _apply_team_sheet(classified: list[dict], applied: dict | None, day: dt.date) -> None:
-    """D15: a candidate the team already applied for is Tier 3 APPLIED; other sheet rows add a note."""
+    """D15 + D22: every programme on the team task sheet is Tier 3 and never reaches the tracker.
+
+    `APPLIED` when the row says the team applied (Status Done); `ON-SHEET` for any other status
+    (blank, End, Paid, ...): the team already tracks it there. A later edition of an applied row
+    (D15 exception) is still kept out of the tracker (D22) but flagged `new_edition` for the digest.
+    """
     if not applied:
         return
     for c in classified:
@@ -224,17 +232,36 @@ def _apply_team_sheet(classified: list[dict], applied: dict | None, day: dt.date
         if not row:
             continue
         c["team_sheet"] = {k: row[k] for k in ("row", "name", "status", "applied", "assigned")}
+        c["team_sheet_row"] = row["row"]        # sticky: a renamed later sighting still matches (D22)
         if applied_match(c, applied, day):
             c["tier"], c["reason_code"] = 3, APPLIED
             c["reason"] = (f"Already applied for by the team (D15). {_team_sheet_note(row)} "
                            f"Only an evidenced later opening after a dated, passed deadline is reported again.")
-        elif c["tier"] < 3:
-            c["caveats"] = (c.get("caveats", "").rstrip() + " " + _team_sheet_note(row)).strip()
+        else:
+            later = bool(row["applied"])        # applied row, but an evidenced later edition
+            c["tier"], c["reason_code"] = 3, ON_SHEET
+            c["new_edition"] = later
+            c["reason"] = ((f"New edition of a programme the team applied for; kept off the tracker because "
+                            f"it is on the team task sheet (D22). {_team_sheet_note(row)}") if later else
+                           f"Already on the team task sheet, so not repeated in the tracker (D22). {_team_sheet_note(row)}")
+
+
+def _remember_sheet_rows(classified: list[dict], state: dict, shared) -> None:
+    """D22: a programme once matched to a team task sheet row keeps that row, so the sheet match holds
+    when a later run finds it under another name or URL that the matcher alone would miss."""
+    known = [r for r in state["rejections"].values()
+             if r.get("reason_code") in (APPLIED, ON_SHEET) and r.get("team_sheet_row")]
+    for c in classified:
+        if c.get("team_sheet_row"):
+            continue
+        hit = next((r for r in known if same_programme(r, c, shared)), None)
+        if hit:
+            c["team_sheet_row"] = hit["team_sheet_row"]
 
 
 def _retract(state: dict, run_id: str, applied: dict | None) -> list[str]:
-    """Move tracker rows that the current rules exclude to rejections: tenders (D14) and openings the
-    team has already applied for (D15).
+    """Move tracker rows that the current rules exclude to rejections: tenders (D14) and every
+    programme on the team task sheet, applied (D15) or not (D22).
 
     Runs on every merge, so a rule or sheet row added after an entry was published removes it from
     the tracker at the next run; the full Sheet rewrite then drops the row and the digest reports it.
@@ -246,11 +273,16 @@ def _retract(state: dict, run_id: str, applied: dict | None) -> list[str]:
         if hit:
             code, why = TENDER, f"tender/procurement, not a programme (D14; matched '{hit}')"
         else:
-            row = applied_match(entry, applied, run_day(run_id))
+            row = sheet_match(entry, applied)
             if not row:
                 continue
-            code, why = APPLIED, f"the team already applied for it (D15). {_team_sheet_note(row)}"
+            if row["applied"]:
+                code, why = APPLIED, f"the team already applied for it (D15). {_team_sheet_note(row)}"
+            else:
+                code, why = ON_SHEET, f"it is on the team task sheet (D22). {_team_sheet_note(row)}"
         rejected = state["entries"].pop(key)
+        if not hit:
+            rejected["team_sheet_row"] = row["row"]
         rejected.update(tier=3, reason_code=code, retracted_run=run_id, last_run=run_id,
                         reason=f"Removed from the tracker: {why}")
         for field in ("delivered", "delivered_run", "last_seen_run", "updated_run"):

@@ -34,7 +34,9 @@ you), `RUN/history.json` (`tracked`, and `applied`: the team task sheet rows, D1
    the team has applied for that opening. Keep the candidate, set `team_sheet_row` to that row's
    `row` (the engine cannot always match by name or URL, e.g. a form host or a renamed call), note it in `caveats`, and fill
    `new_cycle_evidence` only if this is a later edition whose predecessor's dated deadline has passed.
-   The engine classifies the rest Tier 3 APPLIED.
+   The engine classifies the rest Tier 3 APPLIED. **D22:** set `team_sheet_row` for a match with any
+   other status too (blank, End, Paid); the engine keeps every task-sheet programme out of the tracker
+   (Tier 3 ON-SHEET), so judge "same programme" carefully: a different call on the same site is not.
    **D16 calibration (what the team applies for):** F3 Theme passes general AI, technology and
    industry awards with a category viAct can enter, growth-stage AI/deep-tech/industrial
    accelerators and cohorts, AI and startup pitch competitions, and always-open corporate innovation

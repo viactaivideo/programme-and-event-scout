@@ -16,6 +16,7 @@ from .common import norm, url_norm
 
 APPLIED_STATUSES = {"done", "applied", "submitted"}
 APPLIED = "APPLIED"
+ON_SHEET = "ON-SHEET"        # D22: on the team sheet with any other status
 HEADERS = {"name": ("name", "event", "programme", "program"), "url": ("url", "link"),
            "status": ("status",), "deadline": ("deadline",), "assigned": ("assigned", "owner")}
 STOP = {"the", "and", "for", "of", "a", "an", "in", "by", "with", "to", "via", "x", "programme", "program",
@@ -141,8 +142,11 @@ def _score(c: dict, r: dict, hosts_in_sheet: dict) -> int:
     same_host = bool(cu and ru) and _host(cu) == _host(ru)
     if same_host:
         cp, rp = _path(cu), _path(ru)
-        if _is_prefix(rp, cp) or _is_prefix(cp, rp):
+        if _is_prefix(rp, cp):                  # candidate is the sheet row's page or a sub-page
             return 90
+        if _is_prefix(cp, rp):                  # candidate is a listing page above the sheet row's call:
+            small = min(len(ctok), len(rtok)) or 1   # only the same programme if the names agree
+            return 90 if len(ctok & rtok) / small >= 0.6 else 0
         if cp != "/" and rp != "/":            # same site, different pages: different programmes
             return 85 if rname and rname == cname else 0
     if rname and rname == cname:

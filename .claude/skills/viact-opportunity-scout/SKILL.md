@@ -20,7 +20,7 @@ dropped.
 |---|---|---|
 | Started by | Any authorised teammate | The scheduled task (Mon & Thu 09:00 IST), or the administrator in an attended test |
 | Requires | nothing | The prompt says "Production Scout Mode" **and** `echo $SCOUT_PRODUCTION_ENABLED` prints `true` |
-| Looks for | accelerators, cohorts, awards, competitions, open-innovation and pilot challenges, venture-client programmes, testbeds, sandboxes, landing pads that are open now or opening within 60 days. Never tenders, procurement notices, RFPs or government "I&T wishes" (D14: `kind: tender`, Tier 3 TENDER), and never an opening the team has already applied for on its task sheet (D15: Tier 3 APPLIED). Scope is calibrated to what the team applies for (D16, `knowledge-base/team-applications.md`): general AI, technology and industry awards, growth-stage accelerators and AI competitions count. | same |
+| Looks for | accelerators, cohorts, awards, competitions, open-innovation and pilot challenges, venture-client programmes, testbeds, sandboxes, landing pads that are open now or opening within 60 days. Never tenders, procurement notices, RFPs or government "I&T wishes" (D14: `kind: tender`, Tier 3 TENDER), and never anything already on the team task sheet, applied or not (D15: Tier 3 APPLIED; D22: Tier 3 ON-SHEET). Scope is calibrated to what the team applies for (D16, `knowledge-base/team-applications.md`): general AI, technology and industry awards, growth-stage accelerators and AI competitions count. | same |
 | Writes | `scratch/` only | Drive folder *viAct Opportunity Scout*: state, tracker Google Sheet, records, lock. One email. |
 
 If production is requested but the variable is not `true`, stop and say so. Do not fall back to
@@ -54,7 +54,7 @@ RUN_ID=$(TZ=Asia/Kolkata date +%F); RUN=scratch/runs/$RUN_ID; mkdir -p $RUN/chan
    with the Write tool as `$RUN/applied-values.json`, run
    `PY applied-extract $RUN/applied-values.json --out $RUN/applied-context.json` (keeps only name,
    URL, status, deadline and assignee) and add `--applied $RUN/applied-context.json` to
-   `history-summary`, `preview` and `prepare`. Rows with Status `Done` are openings the team applied
+   `history-summary`, `preview` and `prepare`. Every sheet row stays out of the tracker (D22); rows with Status `Done` are openings the team applied
    for: the engine classifies matching candidates Tier 3 `APPLIED` and removes matching tracker rows.
    Then run `PY split-applied --applied $RUN/applied-context.json --out-dir $RUN/applied-slices`
    (four row slices for C6-d, D20). `history.json` also carries `annual_watch` (D20).
