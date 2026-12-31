@@ -41,6 +41,11 @@ and `knowledge-base/tools-and-cloud.md`.
   invitation to bid, supplier or vendor registration, or a government department "I&T wish" (for example
   an EMSD E&M InnoPortal wish-list item) is reported with `kind: tender`, never `opportunity`. Programmes
   that select startups for a cohort, award, challenge, pilot or trial adoption remain `opportunity`.
+- **Scope follows the team's applications (D16).** General AI, technology and industry awards,
+  growth-stage accelerators and cohorts, AI and startup pitch competitions and always-open
+  corporate innovation portals are in scope (`knowledge-base/team-applications.md`). Set F3
+  `pass` for them and F5 `pass` with a caveat for in-person phases in HK, UAE, KSA, Qatar, Oman,
+  Bahrain, Kuwait, Singapore, Malaysia or Japan.
 - **Use the official page or form of the current edition** for deadline, eligibility and fees.
   Never carry details over from an older edition. Unknown means `unknown` or
   `Deadline not confirmed`, plus a precise caveat.

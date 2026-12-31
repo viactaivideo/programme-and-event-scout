@@ -22,7 +22,10 @@ and `knowledge-base/tools-and-cloud.md`.
 1. Your slice says which items to check: `master-context.json` `calendar` (Monitor items,
    "Closed / next cycle" remarks, Wishlist Next Cycle Estimate) and/or every programme named in the
    reference profile (Step 2: recent wins, corporate pilot challenges, government / ecosystem, big
-   tech, awards).
+   tech, awards), or (slice **C6-d**) every row of `history.json` `applied`, the team task sheet.
+   For C6-d follow "C6-d: sibling search" in `knowledge-base/team-applications.md`: for each row
+   (except Status `Paid`) check the organiser's other open programmes and award categories, the next
+   edition, and the same programme type in viAct's other markets. Record each row in `coverage`.
 2. For each item, find the current or next edition on the official site. If it is open now, it is a
    candidate. If it opens within 60 days, add it to `opening_soon` with its basis. If it opens later
    or the date is unknown, report it as a Tier 3 NOT-OPEN candidate with `expected_opening`.
@@ -41,6 +44,11 @@ and `knowledge-base/tools-and-cloud.md`.
   invitation to bid, supplier or vendor registration, or a government department "I&T wish" (for example
   an EMSD E&M InnoPortal wish-list item) is reported with `kind: tender`, never `opportunity`. Programmes
   that select startups for a cohort, award, challenge, pilot or trial adoption remain `opportunity`.
+- **Scope follows the team's applications (D16).** General AI, technology and industry awards,
+  growth-stage accelerators and cohorts, AI and startup pitch competitions and always-open
+  corporate innovation portals are in scope (`knowledge-base/team-applications.md`). Set F3
+  `pass` for them and F5 `pass` with a caveat for in-person phases in HK, UAE, KSA, Qatar, Oman,
+  Bahrain, Kuwait, Singapore, Malaysia or Japan.
 - **Use the official page or form of the current edition** for deadline, eligibility and fees.
   Never carry details over from an older edition. Unknown means `unknown` or
   `Deadline not confirmed`, plus a precise caveat.

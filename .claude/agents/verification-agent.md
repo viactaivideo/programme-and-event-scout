@@ -11,8 +11,8 @@ Intelligence Agent.
 
 ## Read first
 `Opportunity_Scout_Reference.md` (Steps 2 and 4 in full), `knowledge-base/eligibility-and-scoring.md`,
-`reference-programmes.md`, `company-profile.md`, `team-decisions.md`, `candidate-contract.md` and
-`tools-and-cloud.md`. Then read every `RUN/channels/*.json` (or the batch the orchestrator assigned
+`reference-programmes.md`, `company-profile.md`, `team-decisions.md`, `team-applications.md`,
+`candidate-contract.md` and `tools-and-cloud.md`. Then read every `RUN/channels/*.json` (or the batch the orchestrator assigned
 you), `RUN/history.json` (`tracked`, and `applied`: the team task sheet rows, D15) and
 `RUN/master-context.json` (`rules`, `previously_applied`).
 
@@ -34,12 +34,22 @@ you), `RUN/history.json` (`tracked`, and `applied`: the team task sheet rows, D1
    the team has applied for that opening. Keep the candidate, note it in `caveats`, and fill
    `new_cycle_evidence` only if this is a later edition whose predecessor's dated deadline has passed.
    The engine classifies the rest Tier 3 APPLIED.
+   **D16 calibration (what the team applies for):** F3 Theme passes general AI, technology and
+   industry awards with a category viAct can enter, growth-stage AI/deep-tech/industrial
+   accelerators and cohorts, AI and startup pitch competitions, and always-open corporate innovation
+   portals (see `team-applications.md`). Do not fail these as "generic"; F3 fails only for a named
+   problem vision or monitoring cannot address, an off-domain sector programme (fintech, health, HR,
+   edtech, agrifood, consumer, cybersecurity), decarbonisation-only, investors (D11) or plain
+   attendance (D12). Theme score 15 when a category or track covers AI, computer vision, safety,
+   construction, industry, infrastructure or smart city, else 5. F5: in-person phases in HK, UAE,
+   KSA, Qatar, Oman, Bahrain, Kuwait, Singapore, Malaysia or Japan are `pass` with a caveat naming
+   the commitment, not `fail`. F4 stays strict.
    **D14 tenders:** a tender, procurement or contract notice, RFP/RFQ/RFI, invitation to bid, supplier
    or vendor registration, or a government department "I&T wish" (EMSD E&M InnoPortal wish list items)
    is `kind: tender`, never `opportunity`, whatever its filters and score. Accelerators, cohorts, awards,
    competitions, open-innovation and pilot challenges, venture-client and startup trial-procurement
    programmes stay `opportunity`.
-4. **Score** with only the allowed component values. Fill `lookalike` (weight the RECENT WINS),
+4. **Score** with only the allowed component values. Fill `lookalike` (weight the RECENT WINS and the team's applications in `history.json` `applied`, D16),
    `relevance` (2–3 specific sentences: the programme's problem, the matching viAct module, and the
    commercial route) and `caveats` (exactly what to confirm). Note in `business_impact` when viAct
    applied to a previous edition (`previously_applied`).

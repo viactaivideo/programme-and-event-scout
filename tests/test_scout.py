@@ -500,9 +500,14 @@ class Repository(unittest.TestCase):
         for tool in ("mcp__Google_Sheets__append_values", "mcp__Google_Sheets__update_spreadsheet",
                      "mcp__Google_Sheets__batch_clear_values", "mcp__Google_Drive__share_file", "mcp__Gmail__forward"):
             self.assertIn(tool, deny)
+        for tool in ("mcp__Google-Sheets__append_values", "mcp__Google-Sheets__update_spreadsheet",
+                     "mcp__Google-Drive__share_file", "mcp__Google-Drive__update_file"):
+            self.assertIn(tool, deny)                                # scheduled sessions use hyphenated names
         hooks = settings["hooks"]["PreToolUse"]
-        self.assertTrue(any("guard_sheets_write.py" in h["command"] for grp in hooks for h in grp["hooks"]
-                            if grp["matcher"].startswith("mcp__Google_Sheets__")))
+        matchers = [grp["matcher"] for grp in hooks
+                    if any("guard_sheets_write.py" in h["command"] for h in grp["hooks"])]
+        for name in ("mcp__Google_Sheets__update_values", "mcp__Google-Sheets__update_values"):
+            self.assertTrue(any(re.fullmatch(m, name) for m in matchers), name)
 
     def test_sheets_guard_hook_allows_only_the_tracker(self):
         import subprocess
@@ -520,6 +525,20 @@ class Repository(unittest.TestCase):
         self.assertEqual(run_hook("mcp__Google_Sheets__update_spreadsheet", tracker), 2)
         self.assertEqual(run_hook("mcp__Google_Sheets__append_values", tracker), 2)
         self.assertEqual(run_hook("mcp__Google_Sheets__get_values", master), 0)
+        # Scheduled sessions name the connector "Google-Sheets": the guard must still hold.
+        self.assertEqual(run_hook("mcp__Google-Sheets__update_values", master), 2)
+        self.assertEqual(run_hook("mcp__Google-Sheets__batch_clear_values", tracker), 2)
+        self.assertEqual(run_hook("mcp__Google-Sheets__update_values", tracker), 0)
+        self.assertEqual(run_hook("mcp__Google-Sheets__get_values", master), 0)
+
+    def test_d16_calibration_documented_everywhere(self):
+        decisions = (ROOT / "knowledge-base" / "team-decisions.md").read_text()
+        self.assertIn("| D16 |", decisions)
+        self.assertTrue((ROOT / "knowledge-base" / "team-applications.md").exists())
+        for agent in ("verification-agent", "c1-inbox", "c2-platforms", "c3-signals", "c4-programme-owners",
+                      "c5-global-search", "c6-calendar"):
+            self.assertIn("D16", (ROOT / ".claude" / "agents" / f"{agent}.md").read_text(), agent)
+        self.assertIn("C6-d", (ROOT / ".claude" / "skills" / "viact-opportunity-scout" / "SKILL.md").read_text())
 
 
 if __name__ == "__main__":

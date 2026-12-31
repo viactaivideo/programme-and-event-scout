@@ -12,7 +12,8 @@ they still match.
 | `reference-programmes.md` | *Verbatim.* Step 2: reference profile and lookalikes | all |
 | `c1-inbox.md` … `c6-calendar.md` | *Verbatim.* Step 3 channels, with every source, owner and multilingual query | matching scout |
 | `eligibility-and-scoring.md` | *Verbatim.* Step 4: F1–F7, tiers, scoring | all, verifier |
-| `team-decisions.md` | Approved project decisions D1–D12 (output, storage, network, schedule) | all |
+| `team-decisions.md` | Approved project decisions D1–D16 (output, storage, network, schedule, scope) | all |
+| `team-applications.md` | D16: what the team applies for, filter calibration, C6-d sibling search, extra C5 queries | all |
 | `candidate-contract.md` | How to fill candidates and coverage (machine schema: `config/run.schema.json`) | all |
 | `tools-and-cloud.md` | Cloud tools, connectors and security rules for untrusted content | all |
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """PreToolUse guard: Google Sheets write tools may touch ONLY the tracker spreadsheet.
 
-Claude Code runs this before every mcp__Google_Sheets__* write call. It reads the call from stdin and
+Claude Code runs this before every Google Sheets connector call (mcp__Google_Sheets__* or
+mcp__Google-Sheets__*). It reads the call from stdin and
 exits 2 (block) unless the spreadsheetId is the tracker configured in config/drive.json. The master
 sheet "viAct BD Intelligence" and every other spreadsheet therefore stay read-only whatever the
 agent, a web page or an email says.
@@ -21,7 +22,10 @@ def main() -> int:
         print("Sheets guard: could not read the tool call; blocked.", file=sys.stderr)
         return 2
     tool = str(call.get("tool_name", ""))
-    if not tool.startswith("mcp__Google_Sheets__") or not tool.endswith(WRITE_TOOLS):
+    # Connector tool names differ by surface: mcp__Google_Sheets__… here, mcp__Google-Sheets__… in
+    # scheduled sessions. Match any server whose name, ignoring case, "-" and "_", is googlesheets.
+    server = tool.split("__")[1] if tool.startswith("mcp__") and tool.count("__") >= 2 else ""
+    if server.replace("-", "").replace("_", "").casefold() != "googlesheets" or not tool.endswith(WRITE_TOOLS):
         return 0
     root = pathlib.Path(__file__).resolve().parents[2]
     try:

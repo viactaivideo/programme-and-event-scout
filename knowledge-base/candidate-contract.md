@@ -46,7 +46,7 @@ it saw, including closed, news, fee-charging and doubtful ones. Nothing is dropp
 | `reason` | Required when any filter fails: the specific rule and evidence. |
 | `caveats` | Required when anything is unverified: say exactly what to confirm on site. |
 | `evidence` | At least one `{url, finding}`, paraphrased. Never paste private email text, form tokens or personal data. |
-| `score_components` | Use only the allowed values: engagement 30/25/18/12, theme 25/15/5, geography 20/12/6, verification 15/7, effort 10/5 (0 only when nothing applies). |
+| `score_components` | Use only the allowed values: engagement 30/25/18/12, theme 25/15/5 (D16: 15 for an award, accelerator or competition with a category or track for AI, vision, safety, construction, industry, infrastructure or smart city), geography 20/12/6, verification 15/7, effort 10/5 (0 only when nothing applies). |
 
 ## Coverage
 
