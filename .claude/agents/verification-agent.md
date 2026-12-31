@@ -44,7 +44,8 @@ you), `RUN/history.json` (`tracked`, and `applied`: the team task sheet rows, D1
    attendance (D12). Theme score 15 when a category or track covers AI, computer vision, safety,
    construction, industry, infrastructure or smart city, else 5. F5: in-person phases in HK, UAE,
    KSA, Qatar, Oman, Bahrain, Kuwait, Singapore, Malaysia or Japan are `pass` with a caveat naming
-   the commitment, not `fail`. F4 stays strict.
+   the commitment, not `fail`. F4 stays strict, except D17: a package sold to winners after free entry
+   and judging is `pass` with a caveat naming it and its price (verification 7, so Tier 2 at most).
    **D14 tenders:** a tender, procurement or contract notice, RFP/RFQ/RFI, invitation to bid, supplier
    or vendor registration, or a government department "I&T wish" (EMSD E&M InnoPortal wish list items)
    is `kind: tender`, never `opportunity`, whatever its filters and score. Accelerators, cohorts, awards,

@@ -554,10 +554,13 @@ class Repository(unittest.TestCase):
     def test_d16_calibration_documented_everywhere(self):
         decisions = (ROOT / "knowledge-base" / "team-decisions.md").read_text()
         self.assertIn("| D16 |", decisions)
+        self.assertIn("| D17 |", decisions)
         self.assertTrue((ROOT / "knowledge-base" / "team-applications.md").exists())
         for agent in ("verification-agent", "c1-inbox", "c2-platforms", "c3-signals", "c4-programme-owners",
                       "c5-global-search", "c6-calendar"):
-            self.assertIn("D16", (ROOT / ".claude" / "agents" / f"{agent}.md").read_text(), agent)
+            text = (ROOT / ".claude" / "agents" / f"{agent}.md").read_text()
+            self.assertIn("D16", text, agent)
+            self.assertIn("D17", text, agent)
         self.assertIn("C6-d", (ROOT / ".claude" / "skills" / "viact-opportunity-scout" / "SKILL.md").read_text())
 
 

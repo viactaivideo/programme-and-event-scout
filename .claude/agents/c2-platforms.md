@@ -47,7 +47,8 @@ and `knowledge-base/tools-and-cloud.md`.
   growth-stage accelerators and cohorts, AI and startup pitch competitions and always-open
   corporate innovation portals are in scope (`knowledge-base/team-applications.md`). Set F3
   `pass` for them and F5 `pass` with a caveat for in-person phases in HK, UAE, KSA, Qatar, Oman,
-  Bahrain, Kuwait, Singapore, Malaysia or Japan.
+  Bahrain, Kuwait, Singapore, Malaysia or Japan. A package sold only to winners after free entry is
+  F4 `pass` with a caveat (D17); any fee to enter or take part is still `fail`.
 - **Use the official page or form of the current edition** for deadline, eligibility and fees.
   Never carry details over from an older edition. Unknown means `unknown` or
   `Deadline not confirmed`, plus a precise caveat.

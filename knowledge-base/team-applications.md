@@ -14,6 +14,10 @@ newer; this file explains the pattern and how to search for more of it.
 | **Open-innovation and corporate challenges** | about 20% | CapitaLand Sustainability X Challenge, Tokyo TIB Open Innovation, Shutoko, OSK BIG (Cradle), InnoCentive challenges, TAQA and KLM portals (Leading Edge Only), Edison venture client, Eramet OpenMine, Tüpraş Startup Challenge, IndX, Innovation World Cup, Airports for Innovation, The Innovation Terminal, Combient Foundry |
 | **Startup and AI competitions** | about 10% | Entrepreneurship World Cup, Hello Tomorrow Challenge, Saudi Makes Future AI Startup Competition, Hong Kong AI Agent Challenge, Call Startup AI 4 Future (WeMakeFuture), SEF Startup Showcase, JUMPSTARTER, Smart Cities Two-Step Challenge |
 
+Winner packages (D17): the team applied for the Malaysia Technology Excellence Awards, which are
+free to enter but sell winners a package from US$9,900. Such awards pass with a caveat naming the
+package; entry or participation fees still fail.
+
 Status `Paid` (International Safety Awards, AI Excellence by Business Intelligence Group) means the
 team found a fee and did not apply: the reference's F4 is correct and stays strict.
 Status `End` means the team looked at it and the window ended or they decided against it.
