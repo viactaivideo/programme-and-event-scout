@@ -531,6 +531,26 @@ class Repository(unittest.TestCase):
         self.assertEqual(run_hook("mcp__Google-Sheets__update_values", tracker), 0)
         self.assertEqual(run_hook("mcp__Google-Sheets__get_values", master), 0)
 
+    def test_applied_match_ignores_years_and_honours_pinned_row(self):
+        from scout_engine import applied as ap
+        ctx = ap.extract([["Name", "Events URL", "Relevence", "Assigned", "Deadline", "Status"],
+                          ["Malaysia Technology Excellence Awards", "https://example-media.com/event/mtea", "", "D", "", "Done"],
+                          ["Startup Challange Application Form", "https://corp.example.com/en/startup-challange-form", "", "S", "", "Done"]],
+                         "2026-12-31")
+        c = {"name": "Malaysia Technology Excellence Awards 2027", "url": "https://form.jotform.com/1"}
+        self.assertEqual(ap.match(c, ctx)["row"], 2)
+        c = {"name": "Corp Inowhatif Startup Challenge", "url": "https://corp.example.com/en/startup-challenge"}
+        self.assertIsNone(ap.match(c, ctx))
+        c["team_sheet_row"] = 3
+        self.assertEqual(ap.match(c, ctx)["row"], 3)
+
+    def test_platform_home_page_alone_is_not_the_same_opening(self):
+        from scout_engine import applied as ap
+        ctx = ap.extract([["Name", "Events URL", "Relevence", "Assigned", "Deadline", "Status"],
+                          ["OSK Construction", "https://big.example.com/", "", "S", "", "Done"]], "2026-12-31")
+        self.assertIsNone(ap.match({"name": "BIG 2.0 - Telekom problem statement", "url": "https://big.example.com/"}, ctx))
+        self.assertEqual(ap.match({"name": "BIG 2.0 - OSK construction safety", "url": "https://big.example.com/"}, ctx)["row"], 2)
+
     def test_d16_calibration_documented_everywhere(self):
         decisions = (ROOT / "knowledge-base" / "team-decisions.md").read_text()
         self.assertIn("| D16 |", decisions)

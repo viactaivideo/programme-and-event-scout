@@ -101,6 +101,11 @@
             "type": "string",
             "description": "Evidence that this is a NEW, currently open edition of a programme seen before; empty otherwise."
           },
+          "team_sheet_row": {
+            "type": "integer",
+            "minimum": 2,
+            "description": "D15: the team task sheet row (history.json applied[].row) that is the same programme and opening, when the verifier judges so; omit otherwise."
+          },
           "kind": {
             "enum": [
               "opportunity",

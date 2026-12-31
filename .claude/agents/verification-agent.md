@@ -31,7 +31,8 @@ you), `RUN/history.json` (`tracked`, and `applied`: the team task sheet rows, D1
    a caveat. F7 per D1: `fail` only if it duplicates an entry in `history.json` without
    new-cycle evidence. Otherwise `pass`. The engine re-checks.
    **D15 already applied:** if `history.json` `applied` lists the same programme with `applied: true`,
-   the team has applied for that opening. Keep the candidate, note it in `caveats`, and fill
+   the team has applied for that opening. Keep the candidate, set `team_sheet_row` to that row's
+   `row` (the engine cannot always match by name or URL, e.g. a form host or a renamed call), note it in `caveats`, and fill
    `new_cycle_evidence` only if this is a later edition whose predecessor's dated deadline has passed.
    The engine classifies the rest Tier 3 APPLIED.
    **D16 calibration (what the team applies for):** F3 Theme passes general AI, technology and

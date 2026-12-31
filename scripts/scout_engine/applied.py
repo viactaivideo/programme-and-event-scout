@@ -113,6 +113,14 @@ def extract(values: list[list], extracted_on: str, source: str = "") -> dict:
             "note": "Sanitised: only name, URL, status, deadline and assignee are kept. Status 'Done' = applied."}
 
 
+EDITION_WORDS = re.compile(r"\b(19|20)\d{2}\b|\b\d+(st|nd|rd|th)\b|\b(edition|cohort|round|season|batch|intake)\s*\d*\b")
+
+
+def _core(name: str) -> str:
+    """The name without years and edition or cohort numbers, so 'X Awards 2027' equals 'X Awards'."""
+    return " ".join(EDITION_WORDS.sub(" ", norm(name)).split())
+
+
 def _path(u: str) -> str:
     return "/" + "/".join(u.split("/")[3:]) if u.count("/") >= 3 else "/"
 
@@ -124,10 +132,12 @@ def _is_prefix(a: str, b: str) -> bool:
 
 def _score(c: dict, r: dict, hosts_in_sheet: dict) -> int:
     cu, ru = _url(c.get("url", "")), r["url_key"]
-    if cu and ru and cu == ru:
-        return 100
-    cname, rname = norm(c.get("name", "")), norm(r["name"])
+    cname, rname = _core(c.get("name", "")), _core(r["name"])
     ctok, rtok = _tokens(c.get("name", "")), _tokens(r["name"])
+    if cu and ru and cu == ru:
+        # A site's home page can host many calls (BIG 2.0 lists one problem statement per corporate):
+        # the same root URL counts only when the names share a distinctive word.
+        return 100 if _path(ru) != "/" or (ctok & rtok) else 0
     same_host = bool(cu and ru) and _host(cu) == _host(ru)
     if same_host:
         cp, rp = _path(cu), _path(ru)
@@ -158,6 +168,11 @@ def match(c: dict, ctx: dict | None) -> dict | None:
     for r in ctx["rows"]:
         if r["url_key"]:
             hosts[_host(r["url_key"])] = hosts.get(_host(r["url_key"]), 0) + 1
+    pinned = c.get("team_sheet_row")
+    if pinned:                                  # the verifier judged it the same programme (D15)
+        for r in ctx["rows"]:
+            if r["row"] == pinned:
+                return r
     best, best_score = None, 0
     for r in ctx["rows"]:
         sc = _score(c, r, hosts)
